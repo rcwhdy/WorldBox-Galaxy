@@ -1,0 +1,195 @@
+{
+  "galaxy_general": [
+    {
+      "Type": "SWITCH",
+      "Id": "enabled",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "auto_enter_system",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "pause_in_space",
+      "BoolVal": false,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "english_ui",
+      "BoolVal": false,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "new_world_height",
+      "IntVal": 0,
+      "MinIntVal": 0,
+      "MaxIntVal": 9,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "earth_default_zones",
+      "IntVal": 8,
+      "MinIntVal": 0,
+      "MaxIntVal": 9,
+      "IconPath": "",
+      "Callback": ""
+    }
+  ],
+  "galaxy_view": [
+    {
+      "Type": "INT_SLIDER",
+      "Id": "surface_texture_size",
+      "IntVal": 512,
+      "MinIntVal": 256,
+      "MaxIntVal": 1024,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "show_orbit_lines",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "show_labels",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "atmosphere_enabled",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "volumetric_clouds",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    }
+  ],
+  "galaxy_time": [
+    {
+      "Type": "INT_SLIDER",
+      "Id": "max_catchup_game_years",
+      "IntVal": 20,
+      "MinIntVal": 1,
+      "MaxIntVal": 100,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "max_catchup_real_seconds",
+      "IntVal": 20,
+      "MinIntVal": 3,
+      "MaxIntVal": 60,
+      "IconPath": "",
+      "Callback": ""
+    }
+  ],
+  "galaxy_compat": [
+    {
+      "Type": "SWITCH",
+      "Id": "debug_log",
+      "BoolVal": false,
+      "IconPath": "",
+      "Callback": ""
+    }
+  ],
+  "galaxy_space": [
+    {
+      "Type": "SWITCH",
+      "Id": "space_enabled",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "space_research_percent",
+      "IntVal": 100,
+      "MinIntVal": 0,
+      "MaxIntVal": 500,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "space_launch_failure_percent",
+      "IntVal": 100,
+      "MinIntVal": 0,
+      "MaxIntVal": 300,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "space_gas_percent",
+      "IntVal": 100,
+      "MinIntVal": 0,
+      "MaxIntVal": 500,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "space_crew_count",
+      "IntVal": 3,
+      "MinIntVal": 2,
+      "MaxIntVal": 5,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "space_object_limit",
+      "IntVal": 96,
+      "MinIntVal": 16,
+      "MaxIntVal": 256,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "INT_SLIDER",
+      "Id": "space_event_log_limit",
+      "IntVal": 100,
+      "MinIntVal": 20,
+      "MaxIntVal": 500,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "space_notifications",
+      "BoolVal": true,
+      "IconPath": "",
+      "Callback": ""
+    },
+    {
+      "Type": "SWITCH",
+      "Id": "space_debug_log",
+      "BoolVal": false,
+      "IconPath": "",
+      "Callback": ""
+    }
+  ]
+}
