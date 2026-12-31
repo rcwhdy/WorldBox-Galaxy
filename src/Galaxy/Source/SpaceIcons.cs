@@ -781,6 +781,31 @@ namespace Galaxy
         {
             switch (kind)
             {
+                case SpacecraftKind.Freighter:return Get("freighter",new[]{
+                    ".....NQN.....","....NMIMN....","...NQLLLQN...","..NVDMMMDDN..",
+                    ".N01HMQMH10N.",".N12HMQMH21N.",".NDDHVQVHDDN.",".N01HMQMH10N.",
+                    ".N12HMQMH21N.",".NDDHVQVHDDN.",".N01HMQMH10N.",".N12HMQMH21N.",
+                    "..NDHHVHHND..","...NLLNLLN...","....F...F...."});
+                case SpacecraftKind.Frigate:return Get("frigate",new[]{
+                    "......P......",".....NQN.....",".....MPM.....","....NMIMN....",
+                    "....NMLMN....","....QHLHQ....","...NQHFHQN...","..NNVMIMVNN..",
+                    "..MHHVQVHHM..",".NMVYHVHYVMN.",".QMMNNVNNMMQ.",".DHHNMIMNHHD.",
+                    ".NLLNNDNNLLN.","..FF..L..FF..","......F......"});
+                case SpacecraftKind.Cruiser:return Get("cruiser",new[]{
+                    ".....Q.Q.....","....NVIVN....","....NMIMN....","....QLDLQ....",
+                    "...NMVQVNM...","..NNMQPQMNN..","..QHVLLLVHQ..",".NMMHHVHHMMN.",
+                    "..MHYVQVYHM..",".QMHVDHDVHMQ.",".IHFQQMQQFHI.",".DMMVHHHVMMD.",
+                    ".NHHDNQNDHHN.",".NLLNLLLNLLN.","..FF..F..FF.."});
+                case SpacecraftKind.Battleship:return Get("battleship",new[]{
+                    ".....Q.Q.....","....NVIVN....","...DNMQMND...","...QHHMHHQ...",
+                    "..NQMVQVMQN..","..MHFQLQFHM..",".QQMVHHHVMQQ.",".VHMVQPQVMHV.",
+                    "NHVHVLLLVHVHN","NIMHYVMVYHMIN","NVFHQQMQQHFVN","NDMMDHHHDMMDN",
+                    "NYVHNVMVNHVYN","NLNLLNQNLLNLN",".F.FFLILFF.F.",".....FLF....."});
+                case SpacecraftKind.Lander:return Get("landing_ship",new[]{
+                    "....NHHHN....","...NQIIIQN...","..NQQLLLQQN..","..QVVHHHVVQ..",
+                    ".NMIHDVDHIMN.",".QIHQMMMQHIQ.",".HMHVIQIVHMH.",".NFHQMMMQHFN.",
+                    ".HMHVIQIVHMH.",".QIHQMMMQHIQ.",".HMMVHHHVMMH.",".NYYNDDDNYYN.",
+                    "..NNLLNLLNN..","....FF.FF...."});
                 case SpacecraftKind.Fighter: return Get("orbital_fighter",new[]{
                     ".....W.....","....sWs....","....sCs....","...sbcbs...","..wsbcbsw..",
                     ".wsSbbbSsw.","wsSbSWSbSsw","bb.SwWwS.bb","...B...B...","...c...c..."});

@@ -48,7 +48,7 @@ namespace Galaxy
                 var z=World.world.zone_calculator.getZone(x,y);
                 if(z==null) continue;
                 foreach(var b in z.buildings_all)
-                    if(FusionNeighbour(b))
+                    if(FusionNeighbour(b) && !b.isOnRemove())
                         list.Add(b);
             }
 
@@ -66,6 +66,78 @@ namespace Galaxy
                 if(distance<best) best=distance;
             }
             return best;
+        }
+
+        static readonly Dictionary<string,FusionSpacing.Outline> outlines=new Dictionary<string,FusionSpacing.Outline>();
+        sealed class Lot
+        {
+            internal Building building;
+            internal FusionSpacing.Outline shape;
+            internal int rank,x,y;
+        }
+
+        static int Rank(Building b)
+        {
+            if(b.asset.type=="type_hall")return 5;
+            if(b.asset.id==SpaceTechBuildings.FusionLabId)return 4;
+            if(b.asset.id==FusionFood.Id)return 3;
+            return b.asset.type=="type_house"?1:2;
+        }
+
+        // Resolve a complete snapshot before mutating any city's building list.
+        // Only survivors block later lots, so A-B-C can keep both A and C.
+        internal static void Resolve(Kingdom k,SpaceProgram p)
+        {
+            if(!p.active || k==null || k.cities==null || PlanetSwitcher.Switching)return;
+            string planet=GalaxyRuntime.LoadedPlanetId;
+            bool colony=planet!="earth" && !string.IsNullOrEmpty(p.motherProgram);
+            var lots=new List<Lot>();
+            foreach(City city in k.cities)
+            {
+                if(city==null || city.buildings==null || city.isGettingCaptured() || city.isInDanger())continue;
+                foreach(Building b in city.buildings)
+                {
+                    if(!FusionNeighbour(b) || b.kingdom!=k || b.city!=city || b.isOnRemove() || b.isAbandoned() || b.asset.docks)continue;
+                    SpaceBuildingVisuals.PendingSprite info;
+                    if(!SpaceBuildingVisuals.Describe(b,5,planet,colony,GalaxyRuntime.Save.seed,out info))continue;
+                    FusionSpacing.Outline shape;
+                    if(!outlines.TryGetValue(info.key,out shape)){
+                        shape=new FusionSpacing.Outline(SpaceBuildingVisuals.Artwork(info),
+                            BuildingArt.RenderWidth(info.kind,info.stage,Large(b.asset)));
+                        outlines.Add(info.key,shape);
+                    }
+                    lots.Add(new Lot{building=b,rank=Rank(b),shape=shape,x=b.current_tile.pos.x,y=b.current_tile.pos.y});
+                }
+            }
+            lots.Sort((a,b)=>{
+                int order=b.rank.CompareTo(a.rank);
+                if(order==0)order=b.building.asset.upgrade_level.CompareTo(a.building.asset.upgrade_level);
+                return order!=0?order:a.building.id.CompareTo(b.building.id);
+            });
+            var blocks=new Dictionary<long,List<Lot>>();
+            int removed=0;
+            foreach(var lot in lots)
+            {
+                int x=lot.x>>5,y=lot.y>>5;
+                bool blocked=false;
+                List<Lot> group;
+                for(int i=x-1;i<=x+1 && !blocked;i++)
+                for(int j=y-1;j<=y+1 && !blocked;j++){
+                    if(!blocks.TryGetValue(((long)i<<32)|(uint)j,out group))continue;
+                    foreach(var other in group)
+                        if(lot.rank!=5 && lot.shape.Blocks(other.shape,other.x-lot.x,other.y-lot.y)){
+                            blocked=true;break;
+                        }
+                }
+                if(blocked){
+                    lot.building.startDestroyBuilding();
+                    if(++removed>=4)break;
+                    continue;
+                }
+                long key=((long)x<<32)|(uint)y;
+                if(!blocks.TryGetValue(key,out group))blocks[key]=group=new List<Lot>();
+                group.Add(lot);
+            }
         }
 
         static int ZoneDistance(TileZone a,TileZone origin)
@@ -123,3 +195,4 @@ namespace Galaxy
         }
     }
 }
+

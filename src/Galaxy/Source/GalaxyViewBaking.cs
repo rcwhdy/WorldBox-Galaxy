@@ -83,21 +83,24 @@ namespace Galaxy
             return texture;
         }
 
-        private void QueueSurface(PlanetData data, Texture2D surface, Material material)
+        private void QueueSurface(PlanetData data, Texture2D surface, Material material,Color32[] source=null)
         {
             var p = data.RenderCopy();
             long seed = _save.seed;
             int sw = surface.width, sh = surface.height;
             int w = Math.Max(sw, Math.Min(1024, sw*2));
             int h = Mathf.RoundToInt(w*(float)sh/sw);
-            Color32[] pixels = surface.GetPixels32();
+            bool exo=StarAtlas.SystemOf(p.id)>0 && !p.visited && source==null;
+            Color32[] pixels = exo?null:source ?? surface.GetPixels32();
+            if(exo){sw=p.Width;sh=p.Height;w=Math.Min(1024,sw*2);h=Mathf.RoundToInt(w*(float)sh/sw);}
             var height = PlanetRelief.CloudWorld(p) ? null : PlanetSnapshot.GetHeight(p);
             var token = _cancel.Token;
             Func<Action> work = () => {
+                if(exo)pixels=ExoplanetColors.Make(p,seed);
                 var atlas = PlanetNormalMap.Detail(p,pixels,sw,sh,w,h,seed,token);
                 var normals = PlanetNormalMap.Normals(p,atlas,w,h,height,seed,token);
                 return () => {
-                    if (w > sw) material.SetTexture("_MainTex",Upload(atlas,w,h));
+                    if (exo || w > sw) material.SetTexture("_MainTex",Upload(atlas,w,h));
                     material.SetTexture("_NormalMap",Upload(normals,w,h,true));
                 };
             };

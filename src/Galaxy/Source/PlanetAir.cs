@@ -53,7 +53,7 @@ namespace Galaxy
         {
             if (string.IsNullOrEmpty(id)) return null;
             AtmosphereProfile profile;
-            return Profiles.TryGetValue(id, out profile) ? profile : null;
+            return Profiles.TryGetValue(StarAtlas.Climate(id), out profile) ? profile : null;
         }
 
         public static IEnumerable<AtmosphereProfile> All

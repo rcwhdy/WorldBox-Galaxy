@@ -96,7 +96,7 @@ namespace Galaxy
             }
         }
 
-        static void Stockpile(City city,WorldTile center)
+        internal static void Stockpile(City city,WorldTile center)
         {
             if(city.storages.Count>0 || !AssetManager.buildings.has("stockpile"))return;
             var asset=AssetManager.buildings.get("stockpile");
@@ -124,7 +124,7 @@ namespace Galaxy
             if(meal!=null && p.supplyFood>0)p.supplyFood-=Deposit(city,meal,p.supplyFood);
             if(p.supplyWood>0)p.supplyWood-=Deposit(city,"wood",p.supplyWood);
         }
-        static int Deposit(City city,string id,int stock)
+        internal static int Deposit(City city,string id,int stock)
         {
             if(!AssetManager.resources.has(id))return 0;
             var item=AssetManager.resources.get(id);

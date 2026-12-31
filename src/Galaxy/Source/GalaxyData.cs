@@ -138,14 +138,16 @@ namespace Galaxy
         {
             GalaxySave data = JsonConvert.DeserializeObject<GalaxySave>(text, Settings);
             if (data == null || data.schemaVersion != 1 || data.planets == null ||
-                (data.planets.Count != 8 && data.planets.Count != 9) || data.homePlanetId != "earth" ||
+                (data.planets.Count != 8 && data.planets.Count != 9 && data.planets.Count != StarAtlas.PlanetCount) || data.homePlanetId != "earth" ||
                 double.IsNaN(data.galaxyClock) || double.IsInfinity(data.galaxyClock) || data.galaxyClock < 0) return null;
             var ids = new HashSet<string> { "mercury","venus","earth","mars","jupiter","saturn","uranus","neptune" };
-            if (data.planets.Count == 9) ids.Add("moon");
+            if (data.planets.Count >= 9) ids.Add("moon");
+            if(data.planets.Count==StarAtlas.PlanetCount)ids.UnionWith(StarAtlas.Extras);
             foreach (PlanetData p in data.planets)
                 if (p == null || !ids.Remove(p.id) || p.mapSizeZones < 2 || p.mapSizeZones > 9 ||
                     (p.mapHeightZones != 0 && (p.mapHeightZones < 2 || p.mapHeightZones > 9))) return null;
             if (data.planets.Count == 8) SolarSystemPreset.AddMoon(data);
+            StarAtlas.Expand(data);
             Guid storage;
             if(!string.IsNullOrEmpty(data.planetStorage) && !Guid.TryParseExact(data.planetStorage,"N",out storage)) return null;
             if(string.IsNullOrEmpty(data.slotPlanetId)) data.slotPlanetId="earth";

@@ -8,7 +8,6 @@ namespace Galaxy
     {
         public const string GroupGeneral = "galaxy_general";
         public const string GroupView = "galaxy_view";
-        public const string GroupTime = "galaxy_time";
         public const string GroupCompat = "galaxy_compat";
         public const string GroupSpace = "galaxy_space";
 
@@ -65,16 +64,6 @@ namespace Galaxy
         public static bool VolumetricClouds
         {
             get { return GetBool(GroupView, "volumetric_clouds", true); }
-        }
-
-        public static int MaxCatchupGameYears
-        {
-            get { return Clamp(GetInt(GroupTime, "max_catchup_game_years", 20), 1, 100); }
-        }
-
-        public static int MaxCatchupRealSeconds
-        {
-            get { return Clamp(GetInt(GroupTime, "max_catchup_real_seconds", 20), 3, 60); }
         }
 
         public static bool DebugLog

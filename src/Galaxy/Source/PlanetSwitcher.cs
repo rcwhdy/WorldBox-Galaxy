@@ -18,7 +18,7 @@ namespace Galaxy
         {
             get
             {
-                return Switching && _targetIsNew && !_startedCatchup && _target != null &&
+                return Switching && _targetIsNew && !_finishing && _target != null &&
                     (!_target.visited || IsLegacyGiant(_target)) && _target.id != "earth" ? _target : null;
             }
         }
@@ -29,15 +29,16 @@ namespace Galaxy
 
         internal static PlanetData EnvironmentPlanet
         {
-            get { return Switching ? (_startedCatchup ? _target : null) : GalaxyRuntime.LoadedPlanet; }
+            get { return Switching ? (_finishing ? _target : null) : GalaxyRuntime.LoadedPlanet; }
         }
         private static string _savedCustomMapSize;
-        private static bool _startedCatchup;
+        private static bool _finishing;
         private static double _targetClock;
 
+        private static WorldTimeScaleAsset _speed;
+        private static bool _paused;
         private static string _template;
         private static float _deadline;
-        private static double _lastCatchupSimulated;
 
         public static void LoadChecked(string folder, PlanetData target = null)
         {
@@ -67,19 +68,18 @@ namespace Galaxy
 
         public static void ResumeHome()
         {
-            _lastCatchupSimulated = 0;
             _target = GalaxyRuntime.LoadedPlanet ?? GalaxyRuntime.HomePlanet;
             _targetClock = GalaxyRuntime.Save.galaxyClock;
             _targetIsNew = false;
-            _startedCatchup = Switching = true;
-            GalaxyRuntime.Mode = GalaxyMode.CatchingUp;
+            _finishing = Switching = true;
+            GalaxyRuntime.Mode = GalaxyMode.LoadingPlanet;
             TransitionFx.Ensure().SetBlack();
             GalaxyMod.Instance.StartCoroutine(FinishSwitch());
         }
 
         public static void CheckTimeout()
         {
-            if (!Switching || _startedCatchup || Time.realtimeSinceStartup < _deadline) return;
+            if (!Switching || _finishing || Time.realtimeSinceStartup < _deadline) return;
             GalaxyRuntime.Save = null;
             SaveManager.currentSavePath = string.Empty;
             FinishSwitchCleanup();
@@ -121,6 +121,8 @@ namespace Galaxy
             try
             {
                 _deadline = Time.realtimeSinceStartup + 90f;
+                _speed=Config.time_scale_asset;
+                _paused=Config.paused;
                 _template = Config.current_map_template;
                 _savedCustomMapSize = Config.customMapSize;
                 GalaxyRuntime.SyncClock();
@@ -128,8 +130,7 @@ namespace Galaxy
                 Switching = true;
                 _target = target;
                 _targetIsNew = false;
-                _startedCatchup = false;
-                _lastCatchupSimulated = 0;
+                _finishing = false;
 
                 // Save the current planet before changing paths.
                 SpaceRuntime.OnPlanetWillUnload();
@@ -173,6 +174,7 @@ namespace Galaxy
                 SaveManager.currentSavePath = before;
                 Switching = false;
                 _target = null;
+                _speed=null;
                 RestoreMapSize();
                 TransitionFx.Ensure().FadeIn(0.25f);
                 GalaxyMod.Tip("切换失败，请检查存档 / Switch failed. Check save files.");
@@ -187,11 +189,11 @@ namespace Galaxy
                 GalaxyRuntime.OnWorldReady();
                 return;
             }
-            if (_startedCatchup)
+            if (_finishing)
             {
                 return;
             }
-            _startedCatchup = true;
+            _finishing = true;
             GalaxyLog.Info("planet world ready: " + _target.id + " new=" + _targetIsNew);
             if (GalaxyMod.Instance != null)
             {
@@ -207,7 +209,7 @@ namespace Galaxy
             {
                 if (Time.realtimeSinceStartup > deadline)
                 {
-                    _startedCatchup = false;
+                    _finishing = false;
                     _deadline = 0;
                     CheckTimeout();
                     yield break;
@@ -233,30 +235,19 @@ namespace Galaxy
                     MapBox.instance.map_stats.same_world_age_started_at = _targetClock;
                     MapBox.instance.map_stats.current_age_progress = 0f;
                 }
-                else if (_targetClock - MapBox.instance.map_stats.world_time > 0.5)
+                else
                 {
-                    GalaxyRuntime.Mode = GalaxyMode.CatchingUp;
-                    IEnumerator steps = CatchUp(_targetClock, MapBox.instance.map_stats.world_time);
-                    while (true)
-                    {
-                        bool more;
-                        try { more = steps.MoveNext(); }
-                        catch (Exception e)
-                        {
-                            GalaxyLog.Error("Catch-up aborted: " + e);
-                            GalaxyMod.Tip("追算中止 / Catch-up interrupted");
-                            break;
-                        }
-                        if (!more) break;
-                        yield return steps.Current;
-                    }
+                    // The inactive economy has already advanced on the galaxy clock.
+                    // Never run a hidden high-speed WorldBox loop during a switch.
+                    var stats=MapBox.instance.map_stats;
+                    stats.world_time=Math.Max(stats.world_time,_targetClock);
                 }
                 if (PlanetRelief.CloudWorld(target)) target.terrainVersion = 2;
                 target.visited = true;
                 GalaxyRuntime.LoadedPlanetId = target.id;
                 GalaxyRuntime.Save.currentPlanetId = target.id;
                 GalaxyRuntime.SyncClock();
-                SpaceRuntime.OnPlanetLoaded(target.id, _lastCatchupSimulated);
+                SpaceRuntime.OnPlanetLoaded(target.id);
                 try
                 {
                     SaveChecked(GalaxyRuntime.GetPlanetFolder(target));
@@ -283,70 +274,14 @@ namespace Galaxy
             {
                 GalaxyView.Instance.Hide();
             }
+            if(_speed!=null){
+                Config.time_scale_asset=_speed;
+                Config.paused=_paused;
+                _speed=null;
+            }
             GalaxyRuntime.Mode = GalaxyMode.Map;
             TransitionFx.Ensure().FadeIn(0.25f);
             GalaxyLog.Info("planet switch finished: " + GalaxyRuntime.LoadedPlanetId);
-        }
-
-        private static IEnumerator CatchUp(double targetClock, double current)
-        {
-            WorldTimeScaleAsset oldScale = Config.time_scale_asset;
-            bool oldPaused = Config.paused;
-            bool oldAutosaves = Config.autosaves;
-            double maxGame = GalaxyCfg.MaxCatchupGameYears * 60.0;
-            double maxReal = GalaxyCfg.MaxCatchupRealSeconds;
-            double remaining = targetClock - current;
-            double simulate = Math.Min(remaining, maxGame);
-            double simulateTarget = current + simulate;
-            float start = Time.realtimeSinceStartup;
-
-            try
-            {
-                Config.paused = false;
-                Config.autosaves = false;
-                Config.time_scale_asset = new WorldTimeScaleAsset
-                {
-                    id = "galaxy_catchup",
-                    locale_key = "speed_x40",
-                    path_icon = "ui/Icons/iconClockXSonic",
-                    multiplier = 20f,
-                    ticks = 10,
-                    conway_ticks = 10,
-                    render_skip = true,
-                    sonic = true
-                };
-                GalaxyLog.Info("catch-up start: current=" + current + " target=" + targetClock
-                        + " simulate=" + simulate + " maxGame=" + maxGame + " maxReal=" + maxReal);
-
-                while (MapBox.instance != null && MapBox.instance.map_stats != null
-                       && MapBox.instance.map_stats.world_time < simulateTarget
-                       && Time.realtimeSinceStartup - start < maxReal)
-                {
-                    yield return null;
-                }
-
-                double now = MapBox.instance == null || MapBox.instance.map_stats == null
-                    ? current
-                    : MapBox.instance.map_stats.world_time;
-                _lastCatchupSimulated = Math.Max(0, Math.Min(now, targetClock) - current);
-                if (now < targetClock)
-                {
-                    // Cap reached: skip the rest of the timeline rather than making the player wait.
-                    double skipped = targetClock - now;
-                    if (MapBox.instance != null && MapBox.instance.map_stats != null)
-                    {
-                        MapBox.instance.map_stats.world_time = targetClock;
-                    }
-                    GalaxyLog.Warn("catch-up cap reached; skipped " + skipped + " game seconds");
-                }
-                GalaxyLog.Info("catch-up done: t=" + targetClock + " real=" + (Time.realtimeSinceStartup - start) + "s");
-            }
-            finally
-            {
-                Config.time_scale_asset = oldScale;
-                Config.paused = oldPaused;
-                Config.autosaves = oldAutosaves;
-            }
         }
 
         private static void RestoreMapSize()
@@ -358,3 +293,4 @@ namespace Galaxy
         }
     }
 }
+

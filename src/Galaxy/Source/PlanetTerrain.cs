@@ -42,6 +42,8 @@ namespace Galaxy
             a[(int)Ground.Lagoon] = new TilePair(TileLibrary.shallow_waters);
             a[(int)Ground.Crystal] = new TilePair(TileLibrary.soil_low, TopTileLibrary.crystal_low);
             a[(int)Ground.Cyan] = new TilePair(TileLibrary.soil_high, TopTileLibrary.crystal_high);
+            a[(int)Ground.Meadow] = new TilePair(TileLibrary.soil_low,TopTileLibrary.grass_low);
+            a[(int)Ground.Forest] = new TilePair(TileLibrary.soil_high,TopTileLibrary.grass_high);
             return a;
         }
 

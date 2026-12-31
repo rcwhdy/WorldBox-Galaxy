@@ -34,7 +34,7 @@ namespace Galaxy
             float angle=(float)(c.orbitPhase+GalaxyRuntime.Save.orbitClock*2*Mathf.PI/System.Math.Max(.01,c.orbitPeriod));
             var frame=Quaternion.Euler((float)c.inclination,0,0);
             if(GalaxyView.Active && GalaxyView.Instance!=null)
-                frame=Quaternion.Inverse(GalaxyView.Instance.SurfaceRotation(c.homePlanetId))*frame;
+                frame=Quaternion.Inverse(GalaxyView.Instance.SurfaceRotation(FleetRules.Orbit(c)))*frame;
             var a=frame*new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
             angle+=.92f;
             var b=frame*new Vector3(Mathf.Cos(angle),0,Mathf.Sin(angle));
@@ -43,12 +43,12 @@ namespace Galaxy
                 var point=orbit.radial;
                 var ahead=orbit.Predict(.92f/orbit.speed);
                 var surface=GalaxyView.Active && GalaxyView.Instance!=null?
-                    Quaternion.Inverse(GalaxyView.Instance.SurfaceRotation(c.homePlanetId)):Quaternion.identity;
+                    Quaternion.Inverse(GalaxyView.Instance.SurfaceRotation(FleetRules.Orbit(c))):Quaternion.identity;
                 a=surface*new Vector3(point.X,point.Y,point.Z);
                 b=surface*new Vector3(ahead.X,ahead.Y,ahead.Z);
             }
             data.wrecks.Add(new OrbitalWreck{
-                planet=c.homePlanetId,kind=c.kind,seed=c.seed,altitude=c.orbitRadius,
+                planet=FleetRules.Orbit(c),kind=c.kind,seed=c.seed,altitude=c.orbitRadius,
                 startLon=Mathf.Atan2(a.x,-a.z),startLat=Mathf.Asin(Mathf.Clamp(a.y,-1,1)),
                 longitude=Mathf.Atan2(b.x,-b.z),latitude=Mathf.Asin(Mathf.Clamp(b.y,-1,1))
             });
@@ -58,7 +58,7 @@ namespace Galaxy
             var data=SpaceRuntime.Data;
             if(data==null) return;
             foreach(var w in data.wrecks){
-                if(w.planet!=GalaxyRuntime.LoadedPlanetId)continue;
+
                 var f=Effect(w);
                 f.space=view.DrawWreck(w,f.space);
             }
@@ -73,13 +73,12 @@ namespace Galaxy
             if(dt<=0 || data.wrecks.Count==0)return;
             for(int i=data.wrecks.Count-1;i>=0;i--){
                 var w=data.wrecks[i];
-                if(w.planet!=planet)continue;
+                bool local=w.planet==planet;
                 // Keep the flash visible even when a fast-forward tick crosses impact.
                 bool impact=w.Advance(w.impacted?System.Math.Min(dt,.08):dt);
                 if(impact) w.age=OrbitalWreck.Duration;
                 SpaceRuntime.MarkDirty();
-                var site=Site(w);
-                if(impact) Impact(site,w);
+                if(local && impact)Impact(Site(w),w);
                 if(w.age>=OrbitalWreck.Duration+2.5){
                     Fx old;
                     if(effects.TryGetValue(w,out old))old.Dispose();
@@ -87,7 +86,8 @@ namespace Galaxy
                     data.wrecks.RemoveAt(i);
                     continue;
                 }
-                if(w.age<OrbitalWreck.Duration-2.2) continue;
+                if(!local || w.age<OrbitalWreck.Duration-2.2) continue;
+                var site=Site(w);
                 var f=Effect(w);
                 if(f.map==null){
                     f.particles?.Dispose();

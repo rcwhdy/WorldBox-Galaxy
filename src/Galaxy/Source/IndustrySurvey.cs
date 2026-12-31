@@ -70,8 +70,62 @@ namespace Galaxy
                 assembly = false;
             }
             if (!industry && !assembly) return;
+            var take=Withdraw(p);
+            if(take==null)return;
+            if (industry) p.industry.Advance(dt, take);
+            if (assembly) p.depot.Advance(p.industry, dt, take);
+        }
+
+        // The unloaded map is immutable. Reserve only the surplus above each
+        // city's safety stock and charge the consumed part on activation.
+        internal static void Freeze(SpaceProgram p)
+        {
+            var k=MapBox.instance.kingdoms.get(p.kingdomId);
+            if(k==null || !k.isAlive() || k.cities==null)return;
+            FrontierPorts.Survey(p,k);
+            var r=new RemoteIndustry();
+            foreach(City city in k.cities){
+                if(city==null || city.kingdom!=k)continue;
+                r.wood+=IndustryState.Surplus("wood",city.getResourcesAmount("wood"));
+                r.metal+=IndustryState.Surplus("common_metals",city.getResourcesAmount("common_metals"));
+                r.ore+=IndustryState.Surplus("stone",city.getResourcesAmount("stone"))/3;
+            }
+            var f=p.frontier;
+            r.receivedFood=f.storedFood;r.receivedWood=f.storedWood;
+            r.wood+=f.storedWood; f.wood=r.wood;f.food+=f.storedFood;
+            f.exportFood=Math.Max(0,f.food-f.foodReserve);
+            f.storedFood=f.storedWood=0;
+            r.Capture(p.industry);
+            r.assembly=p.baseStatus==SpaceBaseStatus.Operational;
+            p.remote=r;
+        }
+
+        internal static void Settle(SpaceProgram p)
+        {
+            var r=p.remote;
+            var take=Withdraw(p);
+            if(take==null)return;
+            // Goods consumed while unloaded cancel receipts before touching native stores.
+            var foodOffset=Math.Min(r.receivedFood,r.usedFood);
+            var woodOffset=Math.Min(r.receivedWood,r.usedWood);
+            p.frontier.storedFood+=r.receivedFood-foodOffset;
+            p.frontier.storedWood+=r.receivedWood-woodOffset;
+            r.usedFood-=foodOffset;r.usedWood-=woodOffset;
+            r.receivedFood=r.receivedWood=0;
+            int edible=FrontierPorts.TakeFood(FrontierPorts.Local(p),r.usedFood,false);
+            if(edible!=r.usedFood)GalaxyLog.Warn("Remote provisions mismatch for "+p.key);
+            int wood=take("wood",r.usedWood);
+            int metal=take("common_metals",r.usedMetal);
+            int ore=take("ore_stone",r.usedOre);
+            if(wood!=r.usedWood || metal!=r.usedMetal || ore!=r.usedOre)
+                GalaxyLog.Warn("Remote stock mismatch for "+p.key);
+            p.remote=null;
+        }
+
+        static Func<string,int,int> Withdraw(SpaceProgram p)
+        {
             Kingdom k = MapBox.instance.kingdoms.get(p.kingdomId);
-            if (k == null || !k.isAlive() || k.cities == null) return;
+            if (k == null || !k.isAlive() || k.cities == null) return null;
             Func<string, int, int> take = (resource, requested) =>
             {
                 int unitCost = resource == "ore_stone" ? 3 : 1;
@@ -88,8 +142,7 @@ namespace Galaxy
                 }
                 return taken;
             };
-            if (industry) p.industry.Advance(dt, take);
-            if (assembly) p.depot.Advance(p.industry, dt, take);
+            return take;
         }
     }
 }

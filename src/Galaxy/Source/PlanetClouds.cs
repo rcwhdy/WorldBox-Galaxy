@@ -20,6 +20,7 @@ namespace Galaxy
     {
         internal static PlanetCloudStyle StyleFor(string id)
         {
+            id=StarAtlas.Climate(id);
             PlanetCloudStyle s = new PlanetCloudStyle();
             s.Enabled = false;
             s.Tint = new Color(0.96f, 0.98f, 1f);
@@ -72,7 +73,7 @@ namespace Galaxy
         {
             int salt = unchecked((int)(seed ^ (seed >> 32)));
             foreach (char c in id) salt = unchecked(salt * 31 + c);
-            bool earth = id == "earth";
+            bool earth = StarAtlas.Climate(id) == "earth";
             var fronts = new Vector3[6];
             for (int j=0;j<fronts.Length;j++)
             {

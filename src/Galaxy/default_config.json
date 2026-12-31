@@ -86,26 +86,6 @@
       "Callback": ""
     }
   ],
-  "galaxy_time": [
-    {
-      "Type": "INT_SLIDER",
-      "Id": "max_catchup_game_years",
-      "IntVal": 20,
-      "MinIntVal": 1,
-      "MaxIntVal": 100,
-      "IconPath": "",
-      "Callback": ""
-    },
-    {
-      "Type": "INT_SLIDER",
-      "Id": "max_catchup_real_seconds",
-      "IntVal": 20,
-      "MinIntVal": 3,
-      "MaxIntVal": 60,
-      "IconPath": "",
-      "Callback": ""
-    }
-  ],
   "galaxy_compat": [
     {
       "Type": "SWITCH",

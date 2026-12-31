@@ -17,6 +17,7 @@ namespace Galaxy
 
         private string KindName(string kind)
         {
+            if(FrontierText.Kind(kind)!=null)return FrontierText.Kind(kind);
             if(kind==SpacecraftKind.Fighter)return L("轨道战斗机","Orbital fighter");
             if(kind==SpacecraftKind.Cannon)return L("轨道炮平台","Orbital gun");
             if(kind==SpacecraftKind.Missile)return L("制导导弹平台","Missile platform");
@@ -47,6 +48,7 @@ namespace Galaxy
 
         private string MissionName(string mission)
         {
+            if(FrontierText.Kind(mission)!=null)return FrontierText.Kind(mission);
             switch (mission)
             {
                 case SpaceMission.Sounding: return L("探空火箭", "Sounding rocket");
@@ -150,6 +152,7 @@ namespace Galaxy
         private void ToggleSpacePanel()
         {
             if (_spacePanel == null) return;
+            if(!_spacePanelOpen && CommandOpen)ToggleCommand();
             _spacePanelOpen = !_spacePanelOpen;
             _spacePanel.gameObject.SetActive(_spacePanelOpen);
             if (_spacePanelOpen)
@@ -280,7 +283,25 @@ namespace Galaxy
                 case "OrbitInserted": return owner + L(" 航天器入轨", " craft reached orbit");
                 case "Arrive": return owner + L(" 航天器到达 ", " craft arrived at ") + PlanetName(e.targetPlanetId);
                 case "Serviced": return owner + L(" 维护延寿 ", " serviced ") + e.detail;
-                case "OrbitalKill": return owner + L(" 的轨道战斗机击毁了 ", " intercepted ") + e.detail;
+                case "OrbitalKill": return owner + L(" 击毁了 ", " intercepted ") + e.detail;
+                case "DefenceKill":return e.detail+L(" 的防空火力击落了 "," intercepted a ship from ")+owner;
+                case "Departure":return owner+L(" 的飞船离港"," departed");
+                case "FrontierArrival":return owner+L(" 抵达轨道 · "," arrived at ")+PlanetName(e.targetPlanetId);
+                case "Docked":return owner+L(" 的货船已停靠 "," docked at ")+e.detail;
+                case "Delivered":return owner+L(" 收到物资 "," received supplies × ")+e.detail;
+                case "PortLost":return owner+L(" 的货船失去目的港"," lost the receiving port");
+                case "LandingReady":return owner+L(" 即将登陆 "," ready to land at ")+PlanetName(e.targetPlanetId);
+                case "Withdrawal":return owner+L(" 的登陆部队返航"," recalled the expedition");
+                case "Beachhead":return owner+L(" 在 "," landed at ")+PlanetName(e.targetPlanetId)+L(" 登陆 · "," · ")+e.detail+L(" 人"," troops");
+                case "Maneuver":return e.detail+L(" 奔赴 "," deployed to ")+PlanetName(e.targetPlanetId);
+                case "FirstContact":return owner+L(" 首次接触 "," contacted ")+(e.detail??PlanetName(e.targetPlanetId));
+                case "TradePact":return owner+L(" 与 "," signed a trade pact with ")+e.detail+L(" 通商","");
+                case "StarWar":return owner+L(" 向 "," declared war on ")+e.detail+L(" 宣战","");
+                case "Truce":return owner+L(" 与 "," made peace with ")+e.detail+L(" 停战","");
+                case "Revolt":return owner+L(" 发起独立战争"," rebelled");
+                case "Autonomy":return owner+L(" 成为自治领"," gained autonomy");
+                case "Succession":return owner+L(" 在母国灭亡后独立"," gained independence after its parent fell");
+                case "Independent":return owner+L(" 和平独立"," gained independence");
                 case "Retired": return owner + L(" 退役 ", " retired ") + e.detail;
                 case "ColonyReady": return owner+L(" 等待登陆 "," awaiting landing on ")+PlanetName(e.targetPlanetId);
                 case "Settled": return owner+L(" 建立殖民地 · "," settled ")+PlanetName(e.targetPlanetId);
@@ -298,6 +319,27 @@ namespace Galaxy
             sb.AppendLine(c.name);
             sb.Append(L("类型：", "Type: ")).AppendLine(KindName(c.kind));
             sb.Append(L("来自：", "From: ")).AppendLine(c.ownerName ?? L("未知", "Unknown"));
+            if(c.frontierShip){
+                var s=SpaceRuntime.Data;
+                string to=PlanetName(c.targetPlanetId);
+                sb.Append(PlanetName(c.homePlanetId)).Append(" → ").AppendLine(to);
+                sb.Append(PhaseName(c.phase));
+                double end=c.phase==SpacecraftPhase.Returning?c.returnClock:c.phase==SpacecraftPhase.Transfer?c.arriveClock:c.clearanceClock;
+                if(end>_save.galaxyClock)sb.Append("   ·   ").Append(Countdown(end));
+                sb.AppendLine();
+                int hp=OrbitalCombat.Hull(c);
+                sb.Append(L("耐久 ","Hull ")).Append(hp-c.hullDamage).Append("/").Append(hp);
+                if(SpacecraftKind.Warship(c.kind))sb.Append("   ·   ").Append(FrontierText.Status(c.order)).Append("   ").Append(c.groupId);
+                sb.AppendLine();
+                if(c.kind==SpacecraftKind.Freighter){
+                    var r=StarFreight.Find(s,c.id);
+                    if(r!=null)sb.AppendLine(FrontierText.Manifest(r.remaining));
+                }
+                if(c.kind==SpacecraftKind.Lander)sb.Append(L("远征军 ","Troops ")).Append(c.crew.Count).AppendLine();
+                var ally=SpaceRuntime.FindProgram(c.recipient);
+                if(ally!=null)sb.Append(L("目标国家  ","Recipient  ")).AppendLine(ally.name);
+                return sb.ToString();
+            }
             if(c.kind==SpacecraftKind.Colony && c.phase==SpacecraftPhase.InOrbit)
                 sb.AppendLine(L("进入目标星球后自动选址建城","Enter the destination to found a settlement."));
             if (c.crewed && c.crew != null && c.crew.Count > 0)

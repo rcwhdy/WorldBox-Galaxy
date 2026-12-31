@@ -23,7 +23,7 @@ namespace Galaxy
                 material.SetTexture("_MainTex", surface);
                 if (_flatNormal == null) _flatNormal = Own(CreateFlatNormalMap(2, 2));
                 material.SetTexture("_NormalMap", _flatNormal);
-                QueueSurface(planet, surface, material);
+                if(planet.id!=_preparedPlanet)QueueSurface(planet, surface, material);
                 PlanetSurfaceStyle.Style style = PlanetSurfaceStyle.For(planet.id);
                 material.SetFloat("_NormalStrength", style.NormalStrength);
                 material.SetFloat("_SunIntensity", style.SunIntensity);
@@ -72,10 +72,23 @@ namespace Galaxy
                 fallback.color = new Color(0.62f, 0.62f, 0.65f, 1f);
                 return _moonMaterial = fallback;
             }
-            _moonTexture = Own(CreateMoonAlbedo(256, 128));
             _moonNormalMap = Own(CreateFlatNormalMap(128, 64));
             Material material = Own(new Material(shader));
-            material.SetTexture("_MainTex", _moonTexture);
+            if(_moonTexture!=null)material.SetTexture("_MainTex",_moonTexture);
+            else{
+                material.SetTexture("_MainTex",Texture2D.grayTexture);
+                _pending.AddFirst(()=>{
+                    var pixels=MoonPixels(256,128);
+                    return ()=>{
+                        _moonTexture=new Texture2D(256,128,TextureFormat.RGBA32,true);
+                        GlobeMesh.Wrap(_moonTexture);
+                        _moonTexture.filterMode=FilterMode.Trilinear;
+                        _moonTexture.SetPixels32(pixels);
+                        _moonTexture.Apply(true,true);
+                        material.SetTexture("_MainTex",_moonTexture);
+                    };
+                });
+            }
             material.SetTexture("_NormalMap", _moonNormalMap);
             material.SetFloat("_NormalStrength", 0.6f);
             material.SetFloat("_SunIntensity", 1.25f);
@@ -91,11 +104,8 @@ namespace Galaxy
             return _moonMaterial = material;
         }
 
-        private static Texture2D CreateMoonAlbedo(int width, int height)
+        private static Color32[] MoonPixels(int width, int height)
         {
-            Texture2D texture = new Texture2D(width, height, TextureFormat.RGBA32, true);
-            GlobeMesh.Wrap(texture);
-            texture.filterMode = FilterMode.Trilinear;
             Color32[] pixels = new Color32[width * height];
             for (int y = 0; y < height; y++)
             {
@@ -116,9 +126,7 @@ namespace Galaxy
                     pixels[y * width + x] = new Color32(c, c, (byte)Mathf.Min(255, c + 4), 255);
                 }
             }
-            texture.SetPixels32(pixels);
-            texture.Apply(true);
-            return texture;
+            return pixels;
         }
 
         private static Texture2D CreateFlatNormalMap(int width, int height)

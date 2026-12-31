@@ -17,7 +17,7 @@ namespace Galaxy
 
         protected override void OnModLoad()
         {
-            GalaxyLog.Info("=== Galaxy 2.8.0 mod loading ===");
+            GalaxyLog.Info("=== Galaxy 3.0.0 mod loading ===");
             try
             {
                 GalaxyCompat.Detect();
@@ -106,8 +106,12 @@ namespace Galaxy
             PlanetAtmosphere.Update();
             GalaxyOverview.Pump();
             if (!GalaxyRuntime.Disabled && GalaxyCfg.Enabled && Config.game_loaded && !SmoothLoader.isLoading()
-                && !GalaxyView.Active && !PlanetSwitcher.Switching && !GalaxyView.TexturesReady)
-                GalaxyView.Ensure().WarmTextures();
+                && !GalaxyView.Active && !PlanetSwitcher.Switching && !TransitionFx.Busy)
+            {
+                var view=GalaxyView.Ensure();
+                if(!GalaxyView.TexturesReady)view.WarmTextures();
+                else view.WarmScene();
+            }
 
             if (GalaxyRuntime.NeedsRetry && !PlanetSwitcher.Switching && !SmoothLoader.isLoading())
             {

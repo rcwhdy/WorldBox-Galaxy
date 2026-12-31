@@ -19,11 +19,6 @@ namespace Galaxy
         };
         internal static int LastCount;
         internal static long Batches;
-        internal static double Remaining(SpaceProgram p,double end,double simulated)
-        {
-            return p.simulationClock < 0 ? simulated :
-                Math.Max(0,Math.Min(simulated,end-p.simulationClock));
-        }
         private static void Science(SpaceSave save,SpaceProgram p,PlanetData planet,
             IList<PlanetData> planets,double dt,double end,SpaceTuning tuning,List<SpaceEvent> events)
         {
@@ -61,7 +56,7 @@ namespace Galaxy
                     if(p==null || !p.active || p.planetId!=planet.id)continue;
                     if(planet.id!=loaded && p.simulationClock>=now)continue;
                     if(job==null){job=new PlanetJob{planet=planet};jobs.Add(job);}
-                    job.originals.Add(p);job.copies.Add(p.ScienceCopy());
+                    job.originals.Add(p);job.copies.Add(p.ScienceCopy(planet.id!=loaded));
                 }
             }
             Parallel.For(0,jobs.Count,options,i=>{
@@ -72,6 +67,10 @@ namespace Galaxy
                     while(elapsed>0){
                         double step=Math.Min(1,elapsed);
                         elapsed-=step;
+                        if(j.planet.id!=loaded && p.remote!=null){
+                            p.remote.Advance(p,step);
+                            FrontierRelations.RemoteLife(p,step);
+                        }
                         Science(save,p,j.planet,galaxy.planets,step,now-elapsed,tuning,j.events);
                     }
                 }

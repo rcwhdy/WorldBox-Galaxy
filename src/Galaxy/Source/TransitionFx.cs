@@ -24,11 +24,7 @@ namespace Galaxy
             if (!PlanetSwitcher.Switching) { _status.text = ""; return; }
             if (Time.unscaledTime < _nextRefresh) return;
             _nextRefresh = Time.unscaledTime + 0.2f;
-            bool catching = GalaxyRuntime.Mode == GalaxyMode.CatchingUp;
-            string label = catching ? "Catching up" : "Loading planet";
-            if (catching && MapBox.instance != null && MapBox.instance.map_stats != null)
-                label += "   " + System.Math.Max(0, (GalaxyRuntime.Save.galaxyClock -
-                    MapBox.instance.map_stats.world_time) / 60.0).ToString("0.0") + " yr left";
+            string label = GalaxyCfg.English ? "Loading planet" : "加载星球";
             _status.text = label + new string('.', 1 + ((int)(Time.unscaledTime * 3) % 3));
         }
 

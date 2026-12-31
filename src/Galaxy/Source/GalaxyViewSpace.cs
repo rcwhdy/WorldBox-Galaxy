@@ -37,8 +37,8 @@ namespace Galaxy
             if (!Active || _camera == null) return;
             SuppressMapNames();
             if (_vault != null) _vault.position = _camera.transform.position;
-            if (_star != null)
-                _star.transform.localRotation = Quaternion.Euler(0, Time.unscaledTime * 1.6f, 0);
+            foreach(var sun in _suns)if(sun!=null)
+                sun.transform.localRotation = Quaternion.Euler(0, Time.unscaledTime * 1.6f, 0);
             float distance = Vector3.Distance(_camera.transform.localPosition,
                 InFlight && _home != null ? _home.go.transform.localPosition : _target);
             float fade = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(8, 62, distance));

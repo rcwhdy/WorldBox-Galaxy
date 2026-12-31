@@ -12,6 +12,8 @@ namespace Galaxy
         public bool shortMetal, shortWood;
         [Newtonsoft.Json.JsonIgnore] public int waitingFuel;
 
+        internal LaunchDepot Copy(){return (LaunchDepot)MemberwiseClone();}
+
         public void Normalize()
         {
             rockets = Math.Max(0, Math.Min(MaxRockets, rockets));

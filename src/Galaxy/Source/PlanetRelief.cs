@@ -6,7 +6,7 @@ namespace Galaxy
     internal enum Ground : byte
     {
         Rock, Basalt, Hill, Peak, Summit, Dust, Dune, Sand, Rust, Cinder, Lava,
-        Frost, Glacier, Snow, Sea, Shelf, Lagoon, Crystal, Cyan
+        Frost, Glacier, Snow, Sea, Shelf, Lagoon, Crystal, Cyan, Meadow, Forest
     }
 
     internal sealed class PlanetRelief
@@ -19,7 +19,7 @@ namespace Galaxy
         internal static bool CloudWorld(PlanetData planet)
         {
             return planet != null && (planet.id == "jupiter" || planet.id == "saturn" ||
-                planet.id == "uranus" || planet.id == "neptune");
+                planet.id == "uranus" || planet.id == "neptune" || planet.id=="aurora_crown");
         }
 
         public static string Description(PlanetData p, bool english)
@@ -36,6 +36,12 @@ namespace Galaxy
                 case "saturn": return english ? "Freezing clouds · Polar hexagon" : "极寒云海 · 北极六边形";
                 case "uranus": return english ? "Freezing clouds · Cyan bands" : "极寒云海 · 青蓝色斜云带";
                 case "neptune": return english ? "Freezing clouds · Dark storm" : "极寒云海 · 深蓝风暴";
+                case "aurora_salt": return english?"Salt pans and cliffs":"盐海盆地与陡崖";
+                case "aurora_tide": return english?"Tropical archipelagos":"热带岛链与蓝色泻湖";
+                case "aurora_crown": return english?"Ice giant with a double vortex":"双涡旋冰巨星";
+                case "ember_forge": return english?"Volcanic ridges":"熔岩脊和黑色火山平原";
+                case "ember_dusk": return english?"Twilight grasslands":"暮光草原与镜湖";
+                case "ember_veil": return english?"Glaciers and crystal fjords":"冰川与晶体峡湾";
                 default: return "";
             }
         }
@@ -96,6 +102,12 @@ namespace Galaxy
             Func<double,double,double,double,Ground> sample;
             switch (id)
             {
+                case "aurora_salt": sample=Salt;break;
+                case "aurora_tide": sample=Tide;break;
+                case "aurora_crown": sample=Crown;break;
+                case "ember_forge": sample=Forge;break;
+                case "ember_dusk": sample=Dusk;break;
+                case "ember_veil": sample=Veil;break;
                 case "moon": sample = Lunar; break;
                 case "mercury": sample = Mercury; break;
                 case "venus": sample = Venus; break;
@@ -162,6 +174,41 @@ namespace Galaxy
                 cells[j*width+(i+width)%width]=d>0.95 ? Ground.Hill : d>0.74 ? Ground.Peak :
                     d>0.58 ? Ground.Rock : d<0.14 && radius>0.06 ? Ground.Summit : Ground.Basalt;
             }
+        }
+
+        private Ground Salt(double x,double y,double n,double f)
+        {
+            double a=n+.22*Math.Cos(14*x+6*y);
+            return a<-.84?Ground.Lagoon:a<-.4?Ground.Sand:a<.21?Ground.Dust:a<.66?Ground.Dune:a<.95?Ground.Hill:Ground.Peak;
+        }
+        private Ground Tide(double x,double y,double n,double f)
+        {
+            double a=n+.22*Math.Sin(18*y+6*x)+.15*f;
+            return a<-.46?Ground.Sea:a<-.1?Ground.Shelf:a<.1?Ground.Lagoon:a<.18?Ground.Sand:
+                a<.73?Ground.Meadow:a<.96?Ground.Forest:Ground.Hill;
+        }
+        private Ground Crown(double x,double y,double n,double f)
+        {
+            double a=Math.Sin(43*y+n*.65)+.45*f;
+            if(Radius((x-.36)*2,y-.46)<.08 || Radius((x-.65)*2,y-.67)<.1)return Ground.Sea;
+            return a<-.55?Ground.Cyan:a<.2?Ground.Glacier:a<.8?Ground.Frost:Ground.Crystal;
+        }
+        private Ground Forge(double x,double y,double n,double f)
+        {
+            double r=Math.Abs(Math.Sin(19*x+13*y+2*n)+.1*f);
+            return r<.087?Ground.Lava:r<.19?Ground.Cinder:n<-.5?Ground.Rust:n<.35?Ground.Basalt:n<.8?Ground.Rock:Ground.Peak;
+        }
+        private Ground Dusk(double x,double y,double n,double f)
+        {
+            double a=n+.13*f-.6*Math.Abs(.5-y);
+            return a<-.93?Ground.Sea:a<-.58?Ground.Shelf:a<-.50?Ground.Sand:a<.05?Ground.Meadow:
+                a<.61?Ground.Forest:a<.98?Ground.Hill:Ground.Peak;
+        }
+        private Ground Veil(double x,double y,double n,double f)
+        {
+            double a=n+.32*Math.Sin(35*x+8*y)+.15*f;
+            return a<-.67?Ground.Sea:a<-.49?Ground.Lagoon:a<-.17?Ground.Crystal:a<.4?Ground.Glacier:
+                a<.75?Ground.Frost:a<1?Ground.Snow:Ground.Summit;
         }
 
         private Ground Venus(double x,double y,double n,double f)

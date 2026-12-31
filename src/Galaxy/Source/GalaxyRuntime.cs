@@ -7,7 +7,7 @@ namespace Galaxy
     public enum GalaxyMode
     {
         Map,
-        CatchingUp,
+        LoadingPlanet,
         Space
     }
 
@@ -114,7 +114,7 @@ namespace Galaxy
             PreviousPlanet = Save.currentPlanetId;
             RememberHome();
             SpaceRuntime.Load(Save, HomePath);
-            if (loaded != null && Save.galaxyClock > MapBox.instance.map_stats.world_time + 0.5)
+            if (loaded != null && Save.galaxyClock > MapBox.instance.map_stats.world_time)
                 PlanetSwitcher.ResumeHome();
             LogSummary();
         }

@@ -14,7 +14,7 @@ namespace Galaxy
         readonly Dictionary<string,Hull> hulls=new Dictionary<string,Hull>();
         bool FitHull(GameObject root,string kind,Material stripe)
         {
-            if(kind!="Satellite" && kind!="Station" && kind!="Collector" && kind!="Crewed" && kind!="Probe" && kind!="Launch" && !SpacecraftKind.Weapon(kind) && kind!="FlightShell" && kind!="FlightMissile")return false;
+            if(kind!="Satellite" && kind!="Station" && kind!="Collector" && kind!="Crewed" && kind!="Probe" && kind!="Launch" && !SpacecraftKind.Weapon(kind) && kind!="FlightShell" && kind!="FlightMissile" && !SpacecraftKind.Warship(kind) && !SpacecraftKind.Transport(kind))return false;
             try{
                 Hull h;
                 if(!hulls.TryGetValue(kind,out h) || h.mesh==null){
@@ -61,7 +61,7 @@ namespace Galaxy
                 }
                 var go=new GameObject(kind);
                 go.transform.SetParent(root.transform,false);
-                go.transform.localRotation=SpacecraftKind.Weapon(kind) || kind.StartsWith("Flight")?Quaternion.identity:kind=="Launch"?Quaternion.Euler(-90,0,0):Quaternion.Euler(-30,22,0);
+                go.transform.localRotation=SpacecraftKind.Weapon(kind) || SpacecraftKind.Warship(kind) || SpacecraftKind.Transport(kind) || kind.StartsWith("Flight")?Quaternion.identity:kind=="Launch"?Quaternion.Euler(-90,0,0):Quaternion.Euler(-30,22,0);
                 go.transform.localScale=Vector3.one*(kind=="Launch"?.12f:.155f);
                 go.AddComponent<MeshFilter>().sharedMesh=h.mesh;
                 var renderer=go.AddComponent<MeshRenderer>();

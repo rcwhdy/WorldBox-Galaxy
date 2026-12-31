@@ -23,6 +23,12 @@ namespace Galaxy
         public List<OrbitalWreck> wrecks = new List<OrbitalWreck>();
         public List<LandingBeacon> beacons = new List<LandingBeacon>();
         public List<SpaceEvent> events = new List<SpaceEvent>();
+        public List<Shipment> freight=new List<Shipment>();
+        public List<StarContact> contacts=new List<StarContact>();
+        public List<NavalGroup> groups=new List<NavalGroup>();
+        public List<LandingOrder> landings=new List<LandingOrder>();
+        public double frontierClock=-1;
+        public double nextFrontierSurvey;
     }
 
     [Serializable]
@@ -33,7 +39,7 @@ namespace Galaxy
         public double age,longitude,latitude,startLon,startLat,altitude;
         public bool impacted;
         public const double Duration=5;
-        [JsonIgnore] public int Radius { get { return kind==SpacecraftKind.Station?12:kind==SpacecraftKind.Fighter?6:9; } }
+        [JsonIgnore] public int Radius { get { return kind==SpacecraftKind.Battleship?16:kind==SpacecraftKind.Station || kind==SpacecraftKind.Cruiser?12:kind==SpacecraftKind.Fighter?6:9; } }
         [JsonIgnore] public int FragmentCount { get { return Radius/3+1; } }
         // A signed fan across the flight path with staggered separation.
         public static float Spread(int i,float u)
@@ -91,8 +97,18 @@ namespace Galaxy
         public int labs;                   // weighted research buildings on the loaded planet
         public double lastScienceClock;
         public double simulationClock = -1;
-        internal SpaceProgram ScienceCopy(){
+        public RemoteIndustry remote;
+        public FrontierState frontier=new FrontierState();
+        internal SpaceProgram ScienceCopy(bool background=false){
             var p=(SpaceProgram)MemberwiseClone();
+            if(background)p.frontier=frontier.Copy();
+            if(background && remote!=null){
+                p.remote=remote.Copy();
+                p.depot=depot.Copy();
+                p.industry=new IndustryState{steel=industry.steel,parts=industry.parts,fuel=industry.fuel,
+                    seconds=industry.seconds,madeParts=industry.madeParts};
+                p.remote.Restore(p.industry,SpaceTech.Stage(p));
+            }
             p.techs=techs==null?new List<string>():new List<string>(techs);
             return p;
         }
@@ -102,6 +118,10 @@ namespace Galaxy
             techProgress=p.techProgress;techs=p.techs;gasStockpile=p.gasStockpile;
             gasProducedTotal=p.gasProducedTotal;lastScienceClock=p.lastScienceClock;
             simulationClock=p.simulationClock;
+            frontier=p.frontier;
+            if(p.remote!=null && !ReferenceEquals(remote,p.remote)){
+                remote=p.remote;industry=p.industry;depot=p.depot;
+            }
         }
         public int propulsionLevel;        // 0 chemical, 1 ion, 2 fission, 3 fusion
         public double propulsionResearch;
@@ -165,6 +185,10 @@ namespace Galaxy
         public string phase;               // Launching/Transfer/InOrbit/Collecting/Returning/Returned/Derelict
         public double launchClock;
         public int colonyStage;
+        public string groupId,recipient,originPort,order;
+        public double clearanceClock;
+        public bool frontierShip;
+        public int formationSlot;
         [JsonIgnore] public double nextLanding;
         public int nextTube;
         public double weaponDelay;
@@ -233,6 +257,11 @@ namespace Galaxy
     public static class SpacecraftKind
     {
         public const string Colony="Colony";
+        public const string Freighter="Freighter",Frigate="Frigate",Cruiser="Cruiser",
+            Battleship="Battleship",Lander="LandingShip";
+        public static bool Warship(string k){return k==Frigate || k==Cruiser || k==Battleship;}
+        public static bool Combatant(string k){return k==Fighter || Warship(k);}
+        public static bool Transport(string k){return k==Freighter || k==Lander;}
         public const string Fighter="OrbitalFighter";
         public static bool Local(string kind) { return kind==Fighter || Weapon(kind) || kind==Station || kind==Satellite; }
         public const string Cannon="OrbitalCannon", Missile="OrbitalMissile";
@@ -421,12 +450,13 @@ namespace Galaxy
                 }
                 c.propulsionLevel = ClampInt(c.propulsionLevel, 0, 3);
                 c.hullDamage=ClampInt(c.hullDamage,0,OrbitalCombat.Hull(c)-1);
-                if(c.kind==SpacecraftKind.Fighter)
-                    c.weaponDelay=double.IsNaN(c.weaponDelay)?0:ClampDouble(c.weaponDelay,0,4);
+                if(FleetRules.Armed(c.kind))
+                    c.weaponDelay=double.IsNaN(c.weaponDelay)?0:ClampDouble(c.weaponDelay,0,FleetRules.Reload(c.kind));
                 if (c.orbitPeriod <= 0) c.orbitPeriod = 12;
                 if (c.orbitRadius <= 0) c.orbitRadius = 1.45;
                 if (string.IsNullOrEmpty(c.phase)) c.phase = SpacecraftPhase.InOrbit;
             }
+            FrontierData.Normalize(save);
             for (int i = save.events.Count - 1; i >= 0; i--)
             {
                 if (save.events[i] == null) save.events.RemoveAt(i);

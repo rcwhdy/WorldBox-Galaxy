@@ -43,9 +43,9 @@ namespace Galaxy
         internal bool BlocksSpace(Vector2 position)
         {
             if (_canvasGo == null) return false;
-            return ContainsPoint(_planetList,position) || ContainsPoint(_directory,position) ||
+            return StarLabelAt(position) || ContainsPoint(_planetList,position) || ContainsPoint(_directory,position) ||
                 ContainsPoint(_details,position) || ContainsPoint(_sizePanel,position) ||
-                ContainsPoint(_spacePanel,position) ||
+                ContainsPoint(_spacePanel,position) || ContainsPoint(_command,position) ||
                 position.y >= Screen.height - 72*_canvas.scaleFactor || ScrollWindow.isWindowActive();
         }
 
@@ -244,6 +244,8 @@ namespace Galaxy
             Reserve(_details,root);
             Reserve(_directory,root);
             Reserve(_sizePanel,root);
+            Reserve(_spacePanel,root);
+            Reserve(_command,root);
             // Prioritize the selection, then inhabited worlds, then ordinary labels.
             for(int priority=0;priority<3;priority++)
             for(int i=0;i<_tags.Count;i++)
@@ -255,7 +257,9 @@ namespace Galaxy
                 UpdateTag(tag,p,p==selected);
                 Vector3 point=_view.LabelPosition(i);
                 Vector2 anchor=(Vector2)point/Mathf.Max(.001f,_canvas.scaleFactor);
-                bool visible=point.z>0 && anchor.x>=0 && anchor.x<=root.rect.width &&
+                bool showLabel=_view.ChartFrom!=null ? p.id==_view.ChartFrom || p.id==_view.ChartTo :
+                    !_view.AtlasVisible && StarAtlas.SystemOf(p.id)==_view.SystemIndex;
+                bool visible=showLabel && point.z>0 && anchor.x>=0 && anchor.x<=root.rect.width &&
                     anchor.y>=0 && anchor.y<=root.rect.height && Place(tag,anchor,root.rect.size,inhabited);
                 if (tag.box.gameObject.activeSelf!=visible) tag.box.gameObject.SetActive(visible);
                 if (!visible) tag.leader.gameObject.SetActive(false);

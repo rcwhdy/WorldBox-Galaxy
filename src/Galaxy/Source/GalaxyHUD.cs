@@ -52,18 +52,26 @@ namespace Galaxy
             return Instance;
         }
 
+        internal void Prepare(GalaxyView view,GalaxySave save)
+        {
+            if(_canvasGo!=null && _save==save && _english==GalaxyCfg.English)return;
+            if(_canvasGo!=null)Hide();
+            _save=save;
+            _view=view;
+            _english=GalaxyCfg.English;
+            Build();
+            Fade(0,false);
+        }
+
         public void Show(GalaxyView view, GalaxySave save)
         {
             _shownMonth = -1;
-            _english = GalaxyCfg.English;
-            _view = view;
-            _save = save;
+            Prepare(view,save);
             _lastSelected = null;
             _savedPaused = Config.paused;
             _pauseChanged = GalaxyCfg.PauseInSpace;
             if (_pauseChanged) Config.paused = true;
             KingdomSurvey.Capture(GalaxyRuntime.LoadedPlanet);
-            Build();
             Refresh();
         }
 
@@ -91,7 +99,7 @@ namespace Galaxy
 
         private void LateUpdate()
         {
-            if (_canvasGo == null || PlanetSwitcher.Switching) return;
+            if (!GalaxyView.Active || _canvasGo == null || PlanetSwitcher.Switching) return;
             Refresh();
         }
 
@@ -133,15 +141,15 @@ namespace Galaxy
             BuildNames(root);
             Panel(root, "TopBar", GalaxyColors.Panel,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0f, -72f), Vector2.zero);
-            Text title = TextAt(root, "Title", L("太阳系  ·  恒星系视图", "Solar System"), 24, TextAnchor.MiddleLeft,
-                new Vector2(24f, -12f), new Vector2(700f, 32f));
+            Text title = _atlasTitle = TextAt(root, "Title", L("太阳系  ·  恒星系视图", "Solar System"), 24, TextAnchor.MiddleLeft,
+                new Vector2(24f, -12f), new Vector2(580f, 32f));
             title.color = GalaxyColors.Title;
             _timeText = TextAt(root, "Time", "", 18, TextAnchor.MiddleRight,
                 new Vector2(-24f, -12f), new Vector2(500f, 32f));
             _timeText.rectTransform.anchorMin = new Vector2(1f, 1f);
             _timeText.rectTransform.anchorMax = new Vector2(1f, 1f);
             _timeText.rectTransform.pivot = new Vector2(1f, 1f);
-            _timeText.rectTransform.anchoredPosition = new Vector2(-24f, -12f);
+            _timeText.rectTransform.anchoredPosition = new Vector2(-275f, -12f);
 
             _hintText = TextAt(root, "Hint", L("拖动旋转 · 滚轮缩放 · 点击选择 · 双击进入 · Esc 返回", "Drag to rotate · Scroll to zoom · Double-click to enter · Esc to return"), 15,
                 TextAnchor.MiddleCenter, new Vector2(0f, 12f), new Vector2(0f, 24f));
@@ -157,9 +165,7 @@ namespace Galaxy
             listPanel.pivot = new Vector2(0f, 1f);
 
             listPanel.anchoredPosition = new Vector2(16f, -96f);
-            Text listTitle = TextAt(listPanel, "ListTitle", L("行星与卫星", "Planets and moons"), 20, TextAnchor.MiddleLeft,
-                new Vector2(14f, -8f), new Vector2(280f, 30f));
-            listTitle.color = GalaxyColors.Title;
+            BuildAtlas(root,listPanel);
             for (int i = 0; i < _save.planets.Count; i++)
             {
                 PlanetData p = _save.planets[i];
@@ -224,6 +230,7 @@ namespace Galaxy
             Button close = ButtonAt(info, "Overview", L("全景", "Overview"), new Vector2(220f, -252f), new Vector2(200f, 36f),
                 GalaxyColors.Close, OnOverview);
             BuildSpaceUi(root);
+            BuildCommand(root);
         }
 
         private void Resize(int action)
@@ -242,7 +249,7 @@ namespace Galaxy
         {
             if (TransitionFx.Busy || _save == null || index < 0 || index >= _save.planets.Count) return;
             PlanetData p = _save.planets[index];
-            if (_view != null) _view.Select(p);
+            if (_view != null) _view.FocusPlanet(p);
             GalaxyLog.Info("HUD select " + p.id);
         }
 
@@ -322,8 +329,10 @@ namespace Galaxy
                     _infoText.text = selected == null ? L("点击行星，或从左侧列表选择。", "Select a planet in space or from the list.") : Describe(selected);
                 }
             }
+            RefreshAtlas();
             RefreshNames(selected);
             RefreshSpaceUi(selected);
+            RefreshCommand();
             if (_pauseText != null) _pauseText.text = Config.paused ? L("继续", "Resume") : L("暂停", "Pause");
 
             for (int i = 0; i < _rowImages.Count && i < _save.planets.Count; i++)

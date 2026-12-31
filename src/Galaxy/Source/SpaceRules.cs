@@ -419,6 +419,8 @@ namespace Galaxy
         public static double Distance(PlanetData home, PlanetData target)
         {
             if (LunarRoute(home, target)) return 0.5;
+            int aSystem=StarAtlas.SystemOf(home.id),bSystem=StarAtlas.SystemOf(target.id);
+            if(aSystem!=bSystem)return 90+StarAtlas.Separation(aSystem,bSystem)*12;
             // A lunar orbit is Earth-relative. Use Earth's solar radius for interplanetary routing.
             double a = home.id == "moon" ? 19 : home.orbitRadius;
             double b = target.id == "moon" ? 19 : target.orbitRadius;
@@ -433,6 +435,7 @@ namespace Galaxy
         public static bool CanReachAtLevel(int propulsionLevel, PlanetData home, PlanetData target)
         {
             if (home == null || target == null) return false;
+            if(StarAtlas.Crossing(home.id,target.id))return propulsionLevel>=3;
             if (propulsionLevel >= 1) return true;
             return Distance(home, target) <= 15.0f;
         }
@@ -470,7 +473,7 @@ namespace Galaxy
             for (int i = 0; i < planets.Count; i++)
             {
                 PlanetData target = planets[i];
-                if (target == null || !IsGasOrIce(target)) continue;
+                if (target == null || !IsGasOrIce(target) || !CanReach(p,home,target)) continue;
                 if (p.probed == null || !p.probed.Contains(target.id)) continue;
                 if (CountCollectors(save, p.key, target.id) > 0) continue;
                 double distance = Distance(home, target);
@@ -499,7 +502,7 @@ namespace Galaxy
                SpaceTech.Stage(p)<4 || HasActiveCrewed(save,p.key))return null;
             PlanetData best=null;
             foreach(var target in planets){
-                if(!IsLandable(target) || target.id==home.id || !p.landed.Contains(target.id) ||
+                if(!IsLandable(target) || target.id==home.id || !CanReach(p,home,target) || !p.landed.Contains(target.id) ||
                    (p.tier<4 && !LunarRoute(home,target)) || HasColony(save,p.key,target.id))continue;
                 if(best==null || Distance(home,target)<Distance(home,best))best=target;
             }
@@ -515,7 +518,7 @@ namespace Galaxy
             for (int i = 0; i < planets.Count; i++)
             {
                 PlanetData target = planets[i];
-                if (target == null || target.id == home.id || !IsLandable(target)) continue;
+                if (target == null || target.id == home.id || !IsLandable(target) || !CanReach(p,home,target)) continue;
                 if (p.probed == null || !p.probed.Contains(target.id)) continue;
                 if (p.landed != null && p.landed.Contains(target.id)) continue;
                 double distance = Distance(home, target);

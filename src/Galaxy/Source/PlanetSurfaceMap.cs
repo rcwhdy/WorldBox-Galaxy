@@ -234,6 +234,8 @@ namespace Galaxy
         {
             switch (g)
             {
+                case Ground.Meadow: return 0.32f;
+                case Ground.Forest: return 0.43f;
                 case Ground.Sea: return 0.02f;
                 case Ground.Shelf: return 0.05f;
                 case Ground.Lagoon: return 0.08f;
@@ -330,7 +332,7 @@ namespace Galaxy
                 SpecPower = 40f, SunIntensity = 1.25f, Ambient = 0.15f,
                 DetailScale = 120f, DetailStrength = 0.03f
             };
-            switch (id)
+            switch (StarAtlas.Climate(id))
             {
                 case "earth":
                     s.NormalStrength = 0.93f; s.WaterSpecular = 0.29f; s.LandSpecular = 0.03f;

@@ -53,7 +53,6 @@ namespace Galaxy
             public GameObject clouds;
             public Material cloudMaterial;
             public float angle;
-            public bool hasSnapshot;
         }
 
         public static GalaxyView Ensure()
@@ -80,16 +79,21 @@ namespace Galaxy
             }
             _selected = null;
             ClearPointer();
-            _save = save;
-            BeginBaking();
-            try { Build(closeEntry); }
+            try {
+                PrepareScene(save);
+                while(!BuildStep()) {}
+                BuildSpaceflight();
+                BuildCamera(closeEntry);
+                _capture=PlanetSnapshot.BeginLive(GalaxyRuntime.LoadedPlanet);
+            }
             catch
             {
                 ReleaseScene();
                 throw;
             }
             _root.SetActive(true);
-            _camera.enabled = true;
+            // The map stays visible until the first live atlas is complete.
+            _camera.enabled = false;
             Active = true;
             var manager = MapBox.instance == null ? null : MapBox.instance.nameplate_manager;
             _nativeNames = manager != null ? manager.gameObject : null;
@@ -104,7 +108,7 @@ namespace Galaxy
             SetSunShaderGlobal();
             GalaxyRuntime.Mode = GalaxyMode.Space;
             GalaxyHUD.Ensure().Show(this, save);
-            BeginFlight(true, closeEntry);
+            BeginFlight(true);
             GalaxyLog.Info("GalaxyView shown: " + save.name + " planets=" + save.planets.Count);
         }
 
@@ -122,12 +126,20 @@ namespace Galaxy
             if (_root != null) _root.SetActive(false);
             GalaxyRuntime.Mode = GalaxyMode.Map;
             if (GalaxyHUD.Instance != null) GalaxyHUD.Instance.Hide();
+            _hudPrepared=false;
             RestoreVanillaUi();
             ReleaseScene();
         }
 
         private void ReleaseScene()
         {
+            _capture=null;
+            if(_hudPrepared && GalaxyHUD.Instance!=null)GalaxyHUD.Instance.Hide();
+            _hudPrepared=false;
+            _stage=0;
+            _sharedGlobe=null;
+            _preparedPlanet=null;
+            _moonMaterial=null;
             StopBaking();
             foreach (var item in _owned) if (item != null) Destroy(item);
             _owned.Clear();
@@ -137,7 +149,9 @@ namespace Galaxy
             ClearPointer();
             ClearSpaceflight();
             _planets.Clear();
+            ClearChart();_chartCurve=null;
             _orbits.Clear();
+            Array.Clear(_suns,0,_suns.Length); _atlas=false;_system=0;
             _selected = null;
             _save = null;
         }
@@ -206,11 +220,55 @@ namespace Galaxy
             }
         }
 
-        private void Build(bool closeEntry)
+        int _stage;
+        string _preparedPlanet;
+        Mesh _sharedGlobe;
+        PlanetSnapshot.Live _capture;
+        bool _preparedAir,_preparedClouds,_preparedOrbits;
+        bool _warmFailed,_hudPrepared;
+        void PrepareScene(GalaxySave save)
         {
-            if (_root == null)
+            if(_save==save && _preparedPlanet==GalaxyRuntime.LoadedPlanetId &&
+               _preparedAir==GalaxyCfg.AtmosphereEnabled && _preparedClouds==GalaxyCfg.VolumetricClouds &&
+               _preparedOrbits==GalaxyCfg.ShowOrbitLines)return;
+            if(_save!=null)ReleaseScene();
+            _save=save;
+            _preparedPlanet=GalaxyRuntime.LoadedPlanetId;
+            _preparedAir=GalaxyCfg.AtmosphereEnabled;
+            _preparedClouds=GalaxyCfg.VolumetricClouds;
+            _preparedOrbits=GalaxyCfg.ShowOrbitLines;
+            BeginBaking();
+        }
+
+        // Hidden scene preparation never touches the map camera or pauses the game.
+        public void WarmScene()
+        {
+            if(Active || _warmFailed || GalaxyRuntime.Save==null || GalaxyRuntime.LoadedPlanet==null)return;
+            if(_save==GalaxyRuntime.Save && _preparedPlanet==GalaxyRuntime.LoadedPlanetId &&
+               _hudPrepared && _pending.Count==0 && _running.Count==0)return;
+            try{
+                PrepareScene(GalaxyRuntime.Save);
+                if(!BuildStep())return;
+                if(!_hudPrepared && UnityEngine.EventSystems.EventSystem.current!=null){
+                    GalaxyHUD.Ensure().Prepare(this,_save);
+                    _hudPrepared=true;
+                    return;
+                }
+                if(_pending.Count!=0 || _running.Count!=0)PumpBakes();
+            }catch(Exception e){
+                _warmFailed=true;
+                ReleaseScene();
+                GalaxyLog.Warn("Space preparation failed: "+e.Message);
+            }
+        }
+
+        bool BuildStep()
+        {
+            if(_stage>=4+_save.planets.Count)return true;
+            if(_stage==0)
             {
                 _root = new GameObject("GalaxyRoot");
+                _root.SetActive(false);
                 _root.transform.position = new Vector3(0f, 0f, RootZ);
                 DontDestroyOnLoad(_root);
 
@@ -233,12 +291,15 @@ namespace Galaxy
                 fill.intensity = 0.85f;
                 fill.shadows = LightShadows.None;
 
+                _camera.enabled=false;
                 BuildStarfield();
-                BuildStar();
-                BuildPlanets();
-                BuildSpaceflight();
-                BuildCamera(closeEntry);
             }
+            else if(_stage==1)BuildStar();
+            else if(_stage==2)_sharedGlobe=Own(GlobeMesh.Create());
+            else if(_stage==3)GetMoonMaterial();
+            else BuildPlanet(_save.planets[_stage-4],_sharedGlobe);
+            _stage++;
+            return _stage>=4+_save.planets.Count;
         }
 
         private void BuildCamera(bool closeEntry)
@@ -312,8 +373,8 @@ namespace Galaxy
             Shader shader = AtmosphereShader.LoadSun() ?? Shader.Find("Unlit/Texture") ?? Shader.Find("Standard");
             if (shader == null) shader = Shader.Find("Sprites/Default");
             Material mat = Own(new Material(shader));
-            var sun = LoadArt("Sun.jpg");
-            mat.mainTexture = sun != null ? Own(sun) : Texture2D.whiteTexture;
+            if(_sunArt==null)_sunArt=LoadArt("Sun.jpg");
+            mat.mainTexture = _sunArt != null ? _sunArt : Texture2D.whiteTexture;
             if (mat.HasProperty("_Color")) mat.color = Color.Lerp(Color.white, starColor, .45f);
             mat.renderQueue = shader.name == "Sprites/Default" ? 2501 : 2000;
             renderer.sharedMaterial = mat;
@@ -325,68 +386,63 @@ namespace Galaxy
             lightObj.transform.SetParent(_root.transform, false);
             Light light = lightObj.AddComponent<Light>();
             light.type = LightType.Point;
-            light.range = 500f;
+            light.range = 110f;
             light.intensity = 0.4f;
             light.cullingMask = 1 << GalaxyLayer;
             light.color = starColor;
             light.shadows = LightShadows.None;
             SetLayer(lightObj);
+            BuildNeighbors();
 
         }
 
-        private void BuildPlanets()
+        private void BuildPlanet(PlanetData p,Mesh globe)
         {
-            if (_save.planets == null) return;
-            Mesh globe = Own(GlobeMesh.Create());
-            for (int i = 0; i < _save.planets.Count; i++)
+            if(p==null)return;
+            GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "Planet_" + p.id;
+            Destroy(go.GetComponent<Collider>());
+            go.transform.SetParent(_root.transform, false);
+            go.transform.localScale = Vector3.one * p.visualRadius * 2f;
+            Renderer renderer = go.GetComponent<Renderer>();
+            go.GetComponent<MeshFilter>().sharedMesh = globe;
+            bool live=p.id==_preparedPlanet;
+            Texture2D surface = live ? null : PlanetSnapshot.Get(p);
+            if (surface != null) GalaxyLog.Info("using snapshot for " + p.id);
+            Texture2D map = live ? Texture2D.whiteTexture : surface != null ? surface : (p.id == "moon" ? LunarTexture(p) : SurfaceTexture(p));
+            Material mat = CreatePlanetSurfaceMaterial(p, map);
+            if (mat == null) mat = Own(GlobeMesh.MaterialFor(map));
+            mat.renderQueue = mat.shader.name == "Sprites/Default" ? 2501 : 2000;
+            renderer.material = mat;
+            SetLayer(go);
+
+            PlanetView pv = new PlanetView();
+            pv.data = p;
+            pv.go = go;
+            pv.renderer = renderer;
+            pv.surfaceMaterial = mat;
+            pv.angle = p.orbitPhase * Mathf.PI * 2f;
+            _planets.Add(pv);
+            go.transform.localRotation = Quaternion.Euler(0, 0, p.axialTilt);
+            AddAtmosphere(pv, globe);
+            AddClouds(pv, globe);
+            if (p.hasRing) BuildRings(go.transform);
+            for (int j = 0; p.id != "earth" && j < Mathf.Min(4, p.moonCount); j++)
             {
-                PlanetData p = _save.planets[i];
-                if (p == null) continue;
+                var moon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+                moon.name = "Moon";
+                moon.transform.SetParent(go.transform, false);
+                moon.transform.localScale = Vector3.one * 0.14f;
+                moon.transform.localPosition = Quaternion.Euler(0, j * 137f, 0) * Vector3.right * (1.25f + j * 0.23f);
+                Destroy(moon.GetComponent<Collider>());
+                moon.GetComponent<Renderer>().sharedMaterial = GetMoonMaterial();
+                SetLayer(moon);
+            }
 
-                GameObject go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                go.name = "Planet_" + p.id;
-                Destroy(go.GetComponent<Collider>());
-                go.transform.SetParent(_root.transform, false);
-                go.transform.localScale = Vector3.one * p.visualRadius * 2f;
-                Renderer renderer = go.GetComponent<Renderer>();
-                go.GetComponent<MeshFilter>().sharedMesh = globe;
-                Texture2D surface = PlanetSnapshot.Get(p);
-                if (surface != null) GalaxyLog.Info("using snapshot for " + p.id);
-                Texture2D map = surface != null ? surface : (p.id == "moon" ? LunarTexture(p) : SurfaceTexture(p));
-                Material mat = CreatePlanetSurfaceMaterial(p, map);
-                if (mat == null) mat = Own(GlobeMesh.MaterialFor(map));
-                mat.renderQueue = mat.shader.name == "Sprites/Default" ? 2501 : 2000;
-                renderer.material = mat;
-                SetLayer(go);
-
-                PlanetView pv = new PlanetView();
-                pv.data = p;
-                pv.go = go;
-                pv.renderer = renderer;
-                pv.surfaceMaterial = mat;
-                pv.hasSnapshot = surface != null;
-                pv.angle = p.orbitPhase * Mathf.PI * 2f;
-                _planets.Add(pv);
-                go.transform.localRotation = Quaternion.Euler(0, 0, p.axialTilt);
-                AddAtmosphere(pv, globe);
-                AddClouds(pv, globe);
-                if (p.hasRing) BuildRings(go.transform);
-                for (int j = 0; p.id != "earth" && j < Mathf.Min(4, p.moonCount); j++)
-                {
-                    var moon = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                    moon.name = "Moon";
-                    moon.transform.SetParent(go.transform, false);
-                    moon.transform.localScale = Vector3.one * 0.14f;
-                    moon.transform.localPosition = Quaternion.Euler(0, j * 137f, 0) * Vector3.right * (1.25f + j * 0.23f);
-                    Destroy(moon.GetComponent<Collider>());
-                    moon.GetComponent<Renderer>().sharedMaterial = GetMoonMaterial();
-                    SetLayer(moon);
-                }
-
-                if (GalaxyCfg.ShowOrbitLines)
-                {
-                    _orbits.Add(BuildOrbit(p));
-                }
+            Illuminate(pv);
+            if (GalaxyCfg.ShowOrbitLines)
+            {
+                _orbits.Add(BuildOrbit(p));
             }
         }
 
@@ -412,13 +468,14 @@ namespace Galaxy
             line.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             line.receiveShadows = false;
             SetLayer(go);
+            line.transform.localPosition=StarPosition(StarAtlas.SystemOf(p.id));
             UpdateOrbit(line, p);
             return line;
         }
 
         private void UpdateOrbit(LineRenderer line, PlanetData p)
         {
-            float inclination = p.inclination * Mathf.Deg2Rad;
+            float inclination = p.inclination;
             for (int i = 0; i < line.positionCount; i++)
             {
                 float a = (float)i / line.positionCount * Mathf.PI * 2f;
@@ -446,6 +503,7 @@ namespace Galaxy
             UpdatePlanets();
             UpdateSpaceflight();
             UpdateCamera(Time.unscaledDeltaTime);
+            UpdateChart();
             if (_distance <= (Selected != null && Selected.id == "moon" ? 0.65f : 6f)
                 && Input.mouseScrollDelta.y > 0.01f)
             {
@@ -483,7 +541,7 @@ namespace Galaxy
                 PlanetView pv = _planets[i];
                 PlanetData p = pv.data;
                 pv.angle = OrbitalAngle(p);
-                Vector3 pos = OrbitalOffset(p, pv.angle);
+                Vector3 pos = StarPosition(StarAtlas.SystemOf(p.id))+OrbitalOffset(p, pv.angle);
                 if (p.id == "moon")
                 {
                     pos += earth;
@@ -513,6 +571,7 @@ namespace Galaxy
             if (Mathf.Abs(scroll) > 0.01f)
             {
                 _distance *= Mathf.Pow(0.85f, scroll);
+                if(_atlas && _distance<225)_atlas=false;
                 // Stop at 2.5 planet radii so the thin physical limb glow can
                 // still be seen on the smaller worlds.
                 _distance = Mathf.Clamp(_distance, MinZoomDistance(), 400f);
@@ -528,7 +587,7 @@ namespace Galaxy
             }
             else
             {
-                _target = Vector3.zero;
+                _target = _chartFrom!=null?ChartCenter():_atlas?new Vector3(-6,0,36):StarPosition(_system);
             }
 
             // A newly selected larger planet can otherwise swallow the camera
@@ -537,6 +596,21 @@ namespace Galaxy
 
             Quaternion rot = Quaternion.Euler(_pitch, _yaw, 0f);
             Vector3 desired = _target - rot * Vector3.forward * _distance;
+            if(_selectedCraft!=null && _selectedCraft.phase==SpacecraftPhase.InOrbit){
+                var parent=FindPlanetView(FleetRules.Orbit(_selectedCraft));
+                if(parent!=null){
+                    Vector3 radial=(_target-parent.go.transform.localPosition).normalized;
+                    Vector3 toEye=desired-_target;
+                    // Avoid following a craft through the planet on its far-side pass.
+                    if(Vector3.Dot(toEye,radial)<-.18f*_distance){
+                        var tangent=Vector3.ProjectOnPlane(toEye,radial);
+                        if(tangent.sqrMagnitude<.00001f)tangent=Vector3.Cross(radial,rot*Vector3.up);
+                        var sight=(tangent.normalized-.18f*radial).normalized;
+                        desired=_target+sight*_distance;
+                        rot=Quaternion.LookRotation(-sight,Vector3.ProjectOnPlane(rot*Vector3.up,sight).normalized);
+                    }
+                }
+            }
             float lerp = 1f - Mathf.Exp(-10f * Mathf.Max(0.001f, dt));
             _camera.transform.localPosition = Vector3.Lerp(_camera.transform.localPosition, desired, lerp);
             _camera.transform.localRotation = Quaternion.Slerp(_camera.transform.localRotation,rot,lerp);
@@ -544,6 +618,7 @@ namespace Galaxy
 
         private float MinZoomDistance()
         {
+            if (_selectedCraft!=null)return _selectedCraft.frontierShip?.22f:.64f;
             if (_selected == null) return 4f;
             return Mathf.Max(0.5f, _selected.data.visualRadius * 2.5f);
         }
@@ -554,18 +629,22 @@ namespace Galaxy
             if (_star == null) return false;
             Vector3 eye = _camera.transform.position;
             Vector3 ray = point - eye;
-            Vector3 center = _star.transform.position - eye;
-            float along = Vector3.Dot(center, ray);
-            if (along <= 0 || along >= ray.sqrMagnitude) return false;
-            float radius = _star.transform.lossyScale.x * .5f;
-            return (center - ray * (along / ray.sqrMagnitude)).sqrMagnitude < radius * radius;
+            foreach(var sun in _suns){
+                if(sun==null)continue;
+                Vector3 center=sun.transform.position-eye;
+                float along=Vector3.Dot(center,ray);
+                if(along<=0 || along>=ray.sqrMagnitude)continue;
+                float radius=sun.transform.lossyScale.x*.5f;
+                if((center-ray*(along/ray.sqrMagnitude)).sqrMagnitude<radius*radius)return true;
+            }
+            return false;
         }
 
         internal void ReserveBodies(List<Rect> areas, float scale)
         {
-            for (int i=-1; i<_planets.Count; i++)
+            for (int i=-_suns.Length; i<_planets.Count; i++)
             {
-                Transform body = i<0 ? _star.transform : _planets[i].go.transform;
+                Transform body = i<0 ? _suns[-i-1].transform : _planets[i].go.transform;
                 Vector3 point = _camera.WorldToScreenPoint(body.position);
                 if (point.z<=0) continue;
                 float radius = body.lossyScale.x*.5f;
@@ -592,8 +671,7 @@ namespace Galaxy
             ClearPointer();
             _selected = null;
             _selectedCraft = null;
-            _pitch = 45f;
-            _distance = 170f;
+            FocusSystem(_system);
         }
 
         public void Select(PlanetData planet)
@@ -609,6 +687,7 @@ namespace Galaxy
             {
                 if (_planets[i].data.id == planet.id)
                 {
+                    SetSystemFor(planet.id);
                     _selected = _planets[i];
                     return;
                 }
@@ -627,7 +706,7 @@ namespace Galaxy
         // One reusable procedural asset per frame, outside the wheel handoff.
         private readonly Dictionary<string, Texture2D> _surfaces = new Dictionary<string, Texture2D>();
         private GalaxySave _preset;
-        private Texture2D _sky;
+        private Texture2D _sky,_sunArt;
         public static bool TexturesReady;
 
         public void WarmTextures()
@@ -670,15 +749,19 @@ namespace Galaxy
         {
             Texture2D result;
             if (_surfaces.TryGetValue(planet.id, out result)) return result;
-            int size = GalaxyCfg.SurfaceTextureSize;
+            // Detailed exoplanet albedo is generated with the save seed by QueueSurface.
+            int size = StarAtlas.SystemOf(planet.id)>0?64:GalaxyCfg.SurfaceTextureSize;
             return _surfaces[planet.id] = MakePlanetTexture(planet, size, size / 2);
         }
 
         private void OnDestroy()
         {
             if (Active) Hide();
+            else if(_save!=null)ReleaseScene();
             foreach (var texture in _surfaces.Values) Destroy(texture);
             if (_sky != null) Destroy(_sky);
+            if(_sunArt!=null)Destroy(_sunArt);
+            if(_moonTexture!=null)Destroy(_moonTexture);
             TexturesReady = false;
         }
 
@@ -774,3 +857,5 @@ namespace Galaxy
         }
     }
 }
+
+

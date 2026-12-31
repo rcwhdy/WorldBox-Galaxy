@@ -16,7 +16,8 @@ namespace Galaxy
             public Material body;
             public Material panel;
             public string hull;
-            public LineRenderer beam;
+            public LineRenderer beam,lane;
+            public bool posed;
             public System.Numerics.Vector3 intercept;
             public bool pursuing;
             public double lastAim=-100;
@@ -75,8 +76,11 @@ namespace Galaxy
             UpdateCraftPositions();
             OrbitalFire.DrawSpace(this);
             Reentry.DrawSpace(this);
-            if (_selectedCraft != null && !IsSelectableCraft(_selectedCraft))
-                _selectedCraft = null;
+            if (_selectedCraft != null && !IsSelectableCraft(_selectedCraft)){
+                var destination=FindPlanetView(FleetRules.Orbit(_selectedCraft));
+                _selectedCraft=null;
+                if(destination!=null)FocusPlanet(destination.data);
+            }
         }
 
         private bool IsSelectableCraft(Spacecraft c)
@@ -84,7 +88,7 @@ namespace Galaxy
             if (c == null) return false;
             SpaceSave data = SpaceRuntime.Data;
             if (data == null || data.craft == null || !data.craft.Contains(c)) return false;
-            return c.phase != SpacecraftPhase.Launching && c.phase != SpacecraftPhase.Returned;
+            return c.phase != SpacecraftPhase.Returned;
         }
 
         private static bool IsVisibleCraft(Spacecraft c)
@@ -314,6 +318,15 @@ namespace Galaxy
                     view.go.transform.localPosition = pos;
                     float distance = Vector3.Distance(_camera.transform.position, view.go.transform.position);
                     float scale = .70f * Mathf.Clamp(distance * 0.012f, 0.45f, 1.8f);
+                    if(view.data.frontierShip && view.data.phase==SpacecraftPhase.InOrbit){
+                        var parent=FindPlanetView(FleetRules.Orbit(view.data));
+                        if(parent!=null){
+                            // In a six-ship formation the narrowest slot is .37 planet radii.
+                            // Keep even the longest bow and stern clear of adjacent hulls.
+                            float bound=view.data.kind==SpacecraftKind.Battleship?.39f:.48f;
+                            scale=Mathf.Min(scale,parent.data.visualRadius*bound);
+                        }
+                    }
                     if(SpacecraftKind.Weapon(view.hull)){
                         // Distance scaling must never put the muzzle inside a small planet.
                         var body=FindPlanetView(view.data.homePlanetId);
@@ -326,6 +339,7 @@ namespace Galaxy
                     view.go.transform.localScale = Vector3.one * scale;
                     if(view.data.kind==SpacecraftKind.Fighter)
                         UpdateFighter(view,pos,orbitClock,spaceClock);
+                    else if(view.data.frontierShip)UpdateNavy(view,pos,orbitClock,spaceClock);
                     else if(SpacecraftKind.Weapon(view.hull) && orbitClock-view.lastAim>.18){
                         var home=FindPlanetView(view.data.homePlanetId);
                         if(home!=null){
@@ -375,7 +389,7 @@ namespace Galaxy
                 if(c.kind!=SpacecraftKind.Fighter)continue;
                 if(c.fighterOrbit==null)c.fighterOrbit=FighterOrbit.Start(c,now);
                 var target=c.pursuit;
-                v.pursuing=target!=null && c.homePlanetId==GalaxyRuntime.LoadedPlanetId &&
+                v.pursuing=target!=null &&
                     OrbitalCombat.OnOrbit(c,c.homePlanetId) && OrbitalCombat.OnOrbit(target,c.homePlanetId) &&
                     SpaceRuntime.Data.craft.Contains(target) && SpaceRuntime.AtWar(c,target);
                 if(!v.pursuing)continue;
@@ -456,7 +470,7 @@ namespace Galaxy
                 if (home == null || target == null) return false;
                 float t = Mathf.Clamp01((float)((spaceClock - c.orbitInsertionClock) /
                     System.Math.Max(0.001, c.arriveClock - c.orbitInsertionClock)));
-                local = TransferPosition(home, target, t);
+                local = c.frontierShip?Leg(home,target,c,t,orbitClock):TransferPosition(home, target, t);
                 return true;
             }
             if (c.phase == SpacecraftPhase.Returning)
@@ -464,7 +478,7 @@ namespace Galaxy
                 if (home == null || target == null) return false;
                 float t = Mathf.Clamp01((float)((spaceClock - c.arriveClock) /
                     System.Math.Max(0.001, c.returnClock - c.arriveClock)));
-                local = TransferPosition(target, home, t);
+                local = c.frontierShip?Leg(target,home,c,t,orbitClock):TransferPosition(target, home, t);
                 return true;
             }
             PlanetView parent = target ?? home;
@@ -515,13 +529,23 @@ namespace Galaxy
         {
             ClearPointer();
             _selectedCraft = craft;
-            if (craft != null) _selected = null;
+            if(craft!=null){
+                SetSystemFor(FleetRules.Orbit(craft));_selected=null;
+                var planet=FindPlanetView(FleetRules.Orbit(craft));
+                _distance=craft.frontierShip?1.25f:2.1f;
+                if(planet!=null && craft.frontierShip && craft.phase==SpacecraftPhase.InOrbit)
+                    _distance=Mathf.Clamp(planet.data.visualRadius*1.65f,.33f,1.25f);
+            }
         }
 
         private bool TryGetSelectedCraftPosition(out Vector3 local)
         {
             local = Vector3.zero;
             if (_selectedCraft == null) return false;
+            if(_selectedCraft.phase==SpacecraftPhase.Launching){
+                foreach(var launch in _launchViews)
+                    if(launch.data==_selectedCraft && launch.go!=null){local=launch.go.transform.localPosition;return true;}
+            }
             for (int i = 0; i < _craftViews.Count; i++)
             {
                 CraftView view = _craftViews[i];

@@ -45,7 +45,9 @@ namespace Galaxy
         private PlanetView PickPlanet(Vector2 point)
         {
             Ray ray = _camera.ScreenPointToRay(point);
-            float sun = Entry(ray,_star.transform.position,_star.transform.lossyScale.x*.5f);
+            float sun=float.PositiveInfinity;
+            foreach(var star in _suns)if(star!=null)
+                sun=Mathf.Min(sun,Entry(ray,star.transform.position,star.transform.lossyScale.x*.5f));
             float closest = sun;
             PlanetView hit = null, nearby = null;
             float tolerance = Mathf.Clamp(Screen.height*.012f,8,18);
@@ -119,6 +121,7 @@ namespace Galaxy
                 Time.unscaledTime-_lastClickTime < .35f;
             _lastPoint = point;
             _lastClickTime = Time.unscaledTime;
+            if(found!=null)SetSystemFor(found.data.id);
             _lastPlanet = _selected = found;
             _selectedCraft = null;
             if (twice)

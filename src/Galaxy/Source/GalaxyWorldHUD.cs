@@ -87,7 +87,11 @@ namespace Galaxy
             if (_canvasGo == null) return;
             if (_drag != null) (_expanded?_drag:_iconDrag).Refresh();
             EnsureEventSystem();
-            if (!_expanded) return;
+            if(!_expanded){
+                bool show=!GalaxyView.Active || GalaxyHUD.Instance==null || !GalaxyHUD.Instance.CommandOpen;
+                if(_launcher!=null && _launcher.gameObject.activeSelf!=show)_launcher.gameObject.SetActive(show);
+                return;
+            }
             if (PlacementMode && GalaxyView.Active)
             {
                 PlacementMode = false;
@@ -229,6 +233,13 @@ namespace Galaxy
 
             ButtonAt(_panel, "AddCraft", L("添加飞船", "Add craft"), new Vector2(14f, -292f), new Vector2(160f, 34f),
                 OnAddCraft);
+            ButtonAt(_panel,"Command",L("星际指挥","Command"),new Vector2(184,-292),new Vector2(190,34),()=>{
+                var owner=GetSelectedProgram();
+                if(PlanetSwitcher.Switching || TransitionFx.Busy || GalaxyView.InFlight || GalaxyRuntime.Save==null)return;
+                Expand(false);
+                if(!GalaxyView.Active)GalaxyView.Ensure().Show(GalaxyRuntime.Save);
+                GalaxyHUD.Instance?.OpenCommand(owner?.key);
+            });
 
             _craftIcon = IconAt(_panel, "CraftIcon", SpaceIcons.GetKind(AddKinds[0]), new Vector2(14f, -332f), new Vector2(28f, 28f));
             _craftText = TextAt(_panel, "Craft", "", 15, TextAnchor.MiddleLeft,
@@ -264,6 +275,8 @@ namespace Galaxy
                 new Vector2(14f, -490f), new Vector2(364f, 102f));
             Expand(false);
         }
+
+        internal void Minimize(){if(_expanded)Expand(false);}
 
         private void Expand(bool open)
         {
@@ -766,7 +779,7 @@ namespace Galaxy
                 _craftIcon.sprite = SpaceIcons.GetKind(craft.kind);
                 _craftText.text = L("飞船: ", "Craft: ") + craft.name + "  " + (_craftIndex + 1) + "/" + _crafts.Count;
                 _craftPhaseText.text = L("相位: ", "Phase: ") + PhaseName(craft.phase);
-                if(craft.kind==SpacecraftKind.Fighter || craft.hullDamage>0)
+                if(craft.frontierShip || craft.kind==SpacecraftKind.Fighter || craft.hullDamage>0)
                     _craftPhaseText.text+=L(" · 耐久 "," · Hull ")+(OrbitalCombat.Hull(craft)-craft.hullDamage)+"/"+OrbitalCombat.Hull(craft);
                 if(craft.kind==SpacecraftKind.Colony && craft.phase==SpacecraftPhase.InOrbit)
                     _craftPhaseText.text=L("等待登陆","Awaiting landing");
@@ -841,6 +854,7 @@ namespace Galaxy
 
         private string KindName(string kind)
         {
+            if(FrontierText.Kind(kind)!=null)return FrontierText.Kind(kind);
             switch (kind)
             {
                 case SpacecraftKind.Fighter: return L("轨道战斗机","Orbital fighter");
@@ -926,7 +940,7 @@ namespace Galaxy
             GalaxyWorldHUD hud = Instance;
             if (hud == null || !hud._visible || hud._panel == null) return false;
             var drag=hud._expanded?hud._drag:hud._iconDrag;
-            return drag!=null && (drag.Active || RectTransformUtility.RectangleContainsScreenPoint(drag.panel,screenPoint,null));
+            return drag!=null && drag.panel.gameObject.activeInHierarchy && (drag.Active || RectTransformUtility.RectangleContainsScreenPoint(drag.panel,screenPoint,null));
         }
 
         // Tiny UI helpers, matching the game's Runtime-built HUD style.

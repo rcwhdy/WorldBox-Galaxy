@@ -50,6 +50,7 @@ namespace Galaxy
             }
 
             AddMoon(save);
+            StarAtlas.Expand(save);
             save.homePlanetId = "earth";
             save.currentPlanetId = "earth";
             ApplyHomeMapSize(save, homeZones, homeHeight);

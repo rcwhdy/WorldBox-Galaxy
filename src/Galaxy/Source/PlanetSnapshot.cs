@@ -40,6 +40,67 @@ namespace Galaxy
             return null;
         }
 
+        internal static Live BeginLive(PlanetData planet){return new Live(planet);}
+        // Main-thread tile reads are bounded per frame. Colour and elevation use
+        // the same tile visit. Only a complete, still-current map is published.
+        internal sealed class Live
+        {
+            readonly PlanetData planet;
+            readonly WorldTile[] tiles;
+            readonly int w,h;
+            readonly Color32[] pixels,air;
+            readonly float[] heights;
+            readonly byte[] water;
+            int cursor;
+            bool decorated;
+            int pass;
+            internal Color32[] Pixels { get {return pixels;} }
+            internal Live(PlanetData p)
+            {
+                planet=p;tiles=MapBox.instance.tiles_list;
+                w=MapBox.width;h=MapBox.height;
+                pixels=new Color32[w*h];heights=new float[w*h];water=new byte[w*h];
+                air=PlanetAtmosphere.Snapshot(p);
+            }
+            internal Texture2D Step()
+            {
+                if(planet!=GalaxyRuntime.LoadedPlanet || tiles!=MapBox.instance.tiles_list ||
+                   w!=MapBox.width || h!=MapBox.height)throw new InvalidOperationException("Live map changed");
+                int count=Math.Min(tiles.Length,pixels.Length);
+                int end=Math.Min(count,cursor+Math.Max(8192,(count+9)/10));
+                var cloud=air==null?null:PlanetAtmosphere.EnsureTile();
+                for(;cursor<end;cursor++){
+                    var t=tiles[cursor];if(t==null)continue;
+                    int at=t.y*w+t.x;
+                    Color32 color=air!=null && t.main_type==cloud?air[cursor]:t.getColor();
+                    if(t.hasBuilding() && t.building!=null){
+                        var building=t.building.getColorForMinimap(t);
+                        if(building.a!=0)color=building;
+                    }
+                    pixels[at]=color;
+                    heights[cursor]=Mathf.Clamp01(t.Height/255f);
+                    if(t.main_type!=null && t.main_type.liquid)water[cursor]=255;
+                }
+                if(cursor<count)return null;
+                if(!decorated){
+                    GalaxyOverview.Snapshot(planet.id,pixels);
+                    decorated=true;
+                    return null;
+                }
+                // Interleave latitude rows so both ice caps share the frame budget.
+                ShadeRows(pixels,planet.id,w,h,pass,4);
+                if(++pass<4)return null;
+                Texture2D texture;
+                if(!Cache.TryGetValue(planet.id,out texture) || texture==null || texture.width!=w || texture.height!=h){
+                    if(texture!=null)UnityEngine.Object.Destroy(texture);
+                    Cache[planet.id]=texture=new Texture2D(w,h,TextureFormat.RGBA32,true);
+                }
+                UploadGlobe(texture,pixels);
+                HeightCache[planet.id]=new PlanetHeightMap(w,h,heights,water);
+                return texture;
+            }
+        }
+
         public static Texture2D Capture(PlanetData planet, bool persist = true)
         {
             if (planet == null) return null;
@@ -105,9 +166,14 @@ namespace Galaxy
         private static void PrepareGlobe(Texture2D texture, Color32[] pixels, string id)
         {
             // Only the GPU copy is softened. Keep map.wbox and the PNG atlas exact.
-            int w = texture.width, h = texture.height;
+            ShadeRows(pixels,id,texture.width,texture.height,0,1);
+            UploadGlobe(texture,pixels);
+        }
+
+        private static void ShadeRows(Color32[] pixels,string id,int w,int h,int start,int stride)
+        {
             int seam = Math.Max(1, w / 80), cap = Math.Max(1, h / 64);
-            for (int y = 0; y < h; y++)
+            for (int y = start; y < h; y+=stride)
             {
                 int row = y*w;
                 for (int dx = 0; dx < seam; dx++)
@@ -129,6 +195,10 @@ namespace Galaxy
                 float keep = Mathf.SmoothStep(0,1,pole/(float)cap);
                 for (int x=0; x<w; x++) pixels[row+x] = Color32.Lerp(average,pixels[row+x],keep);
             }
+        }
+
+        private static void UploadGlobe(Texture2D texture,Color32[] pixels)
+        {
             GlobeMesh.Wrap(texture);
             texture.filterMode = FilterMode.Trilinear;
             texture.SetPixels32(pixels);
@@ -151,9 +221,10 @@ namespace Galaxy
         internal static PlanetHeightMap GetHeight(PlanetData planet)
         {
             if (planet == null) return null;
-            if (planet.id == GalaxyRuntime.LoadedPlanetId) return CaptureHeight(planet, false);
+
             PlanetHeightMap cached;
             if (HeightCache.TryGetValue(planet.id, out cached) && cached != null) return cached;
+            if (planet.id == GalaxyRuntime.LoadedPlanetId) return CaptureHeight(planet,false);
             if (string.IsNullOrEmpty(GalaxyRuntime.HomePath)) return null;
             if (PlanetRelief.CloudWorld(planet)) return null;
             string path = Path.Combine(GalaxyRuntime.GetPlanetFolder(planet), "height.png");

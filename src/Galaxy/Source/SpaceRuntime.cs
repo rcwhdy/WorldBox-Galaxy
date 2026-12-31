@@ -12,7 +12,7 @@ namespace Galaxy
     /// is never an Actor; real residents are temporarily stored as snapshots
     /// for crewed missions.
     /// </summary>
-    public static class SpaceRuntime
+    public static partial class SpaceRuntime
     {
         public static SpaceSave Data;
         public static string HomePath;
@@ -204,6 +204,10 @@ namespace Galaxy
         public static void OnPlanetWillUnload()
         {
             OrbitalFire.Clear();
+            if(Enabled && Data!=null && !UnsupportedSchema)
+                foreach(var p in Data.programs)
+                    if(p!=null && p.active && p.planetId==GalaxyRuntime.LoadedPlanetId)
+                        IndustrySurvey.Freeze(p);
             FlushPlanets();
             SaveIfDirty(true);
         }
@@ -218,14 +222,14 @@ namespace Galaxy
             }
         }
 
-        public static void OnPlanetLoaded(string planetId, double simulatedGameSeconds)
+        public static void OnPlanetLoaded(string planetId)
         {
             OrbitalFire.Clear();
-            try { OnPlanetLoadedInner(planetId, simulatedGameSeconds); }
+            try { OnPlanetLoadedInner(planetId); }
             catch (Exception e) { GalaxyLog.Error("space planet-loaded hook failed: " + e); }
         }
 
-        private static void OnPlanetLoadedInner(string planetId, double simulatedGameSeconds)
+        private static void OnPlanetLoadedInner(string planetId)
         {
             if (Data == null || UnsupportedSchema || string.IsNullOrEmpty(planetId)) return;
             PlanetData loaded = GalaxyRuntime.GetPlanet(planetId);
@@ -233,29 +237,15 @@ namespace Galaxy
             _lastWorldTime = CurrentWorldTime();
             _lastSurveyWorld = -1;
             double clock = GalaxyRuntime.Save == null ? _lastWorldTime : GalaxyRuntime.Save.galaxyClock;
-            Survey(loaded, clock, _lastWorldTime);
-            if (simulatedGameSeconds > 0.01)
-            {
-                SpaceTuning tuning = Tuning();
-                List<SpaceEvent> produced = new List<SpaceEvent>();
-                for (int i = 0; i < Data.programs.Count; i++)
-                {
-                    SpaceProgram p = Data.programs[i];
-                    if (p == null || !p.active || p.planetId != planetId) continue;
-                    IndustrySurvey.Produce(p, simulatedGameSeconds);
-                    double left=PlanetSimulation.Remaining(p,clock,Math.Min(simulatedGameSeconds,3600));
-                    if(left>0){
-                        SpaceRules.AdvanceResearch(Data,p,loaded,left,clock,tuning,produced);
-                        SpaceRules.AdvanceTech(Data,p,left,clock,tuning,produced);
-                        SpaceRules.AdvanceGas(Data,p,GalaxyRuntime.Save.planets,left,clock,tuning);
-                        p.simulationClock=clock;
-                    }
+            foreach(var p in Data.programs)
+                if(p!=null && p.planetId==planetId && p.remote!=null){
+                    IndustrySurvey.Settle(p);
+                    MarkDirty();
                 }
-                PublishEvents(produced, tuning);
-                MarkDirty();
-            }
+            Survey(loaded, clock, _lastWorldTime);
             ReconcileCrew(loaded, new List<SpaceEvent>());
             ProcessCrafts(clock, loaded);
+            AdvanceFrontier(loaded.id,clock,0);
             SaveIfDirty(false);
         }
 
@@ -319,6 +309,10 @@ namespace Galaxy
             {
                 Survey(loaded, clock, world);
                 _lastSurveyWorld = world;
+                if(dt>0)foreach(var program in Data.programs)
+                    if(program!=null && program.active && program.planetId==GalaxyRuntime.LoadedPlanetId && SpaceTech.Stage(program)==5)
+                        try { FusionLots.Resolve(MapBox.instance.kingdoms.get(program.kingdomId),program); }
+                        catch(Exception ex){ GalaxyLog.Warn("Fusion lot cleanup failed: "+ex.Message); }
             }
 
             if (dt > 0)
@@ -356,7 +350,7 @@ namespace Galaxy
             ReconcileCrew(loaded, new List<SpaceEvent>());
             ProcessCrafts(clock, loaded);
             Reentry.Tick(Data,loaded.id,dt);
-            FightInOrbit(loaded.id,dt,clock);
+            AdvanceFrontier(loaded.id,clock,dt);
             OrbitalFire.Tick(loaded.id,dt);
             SaveIfDirty(false);
         }
@@ -365,26 +359,10 @@ namespace Galaxy
         {
             var p=FindProgram(a.ownerKey);
             var q=FindProgram(b.ownerKey);
-            return p!=null && q!=null && p.active && q.active &&
-                p.planetId==a.homePlanetId && q.planetId==b.homePlanetId &&
-                OrbitalFire.Hostile(World.world.kingdoms.get(p.kingdomId),World.world.kingdoms.get(q.kingdomId));
-        }
-
-        static void FightInOrbit(string planet,double dt,double now)
-        {
-            if(dt<=0 || !Data.craft.Exists(c=>c!=null && c.kind==SpacecraftKind.Fighter && OrbitalCombat.OnOrbit(c,planet))) return;
-            var events=new List<SpaceEvent>();
-            if(OrbitalCombat.Advance(Data.craft,planet,dt,AtWar,
-                c=>OrbitalFire.Ready(c,FindProgram(c.ownerKey)),(winner,victim)=>{
-                    Reentry.Begin(Data,victim);
-                    var owner=FindProgram(victim.ownerKey);
-                    if(victim.kind==SpacecraftKind.Station)
-                        owner.stationBuilt=SpaceRules.CountActive(Data,owner.key,SpacecraftKind.Station)>0;
-                    var e=SpaceRules.MakeEvent(now,"OrbitalKill",FindProgram(winner.ownerKey),winner,planet);
-                    e.detail=victim.name;
-                    events.Add(e);
-                })) MarkDirty();
-            if(events.Count>0) PublishEvents(events,Tuning());
+            if(p==null || q==null || !p.active || !q.active || p.key==q.key)return false;
+            if(p.planetId==q.planetId && p.planetId==GalaxyRuntime.LoadedPlanetId)
+                return OrbitalFire.Hostile(FrontierPorts.Local(p),FrontierPorts.Local(q));
+            return FrontierRelations.Enemies(Data,p,q);
         }
 
         private static double CurrentWorldTime()
@@ -522,6 +500,11 @@ namespace Galaxy
                         industry.Assign(p, kingdom);
                         try { Military.Survey(p,kingdom,world); }
                         catch(Exception ex){GalaxyLog.Warn("Military survey failed: "+ex);}
+                        try {
+                            FrontierPorts.Grow(p,kingdom);
+                            FrontierPorts.Deliver(Data,p,kingdom,clock,produced);
+                            FrontierPorts.Survey(p,kingdom);
+                        }catch(Exception ex){GalaxyLog.Warn("Port survey failed for "+p.key+" "+ex.Message);}
                         liveKeys.Add(p.key);
                     }
                 }
@@ -609,6 +592,7 @@ namespace Galaxy
                     Spacecraft c = Data.craft[j];
                     if (c == null || c.ownerKey != p.key || c.phase == SpacecraftPhase.Derelict) continue;
                     if(c.kind==SpacecraftKind.Colony && c.launchSucceeded && c.phase!=SpacecraftPhase.Launching)continue;
+                    if(c.frontierShip)Orphaned(c,clock);
                     if (c.crewRestored)
                     {
                         c.serviceUntil = 0; c.phase = SpacecraftPhase.Derelict;
@@ -625,6 +609,7 @@ namespace Galaxy
                 }
             }
 
+            FrontierPorts.SurveyWars(Data,loaded.id);
             PublishEvents(produced, tuning);
             _lastSurveyWorld = world;
         }
@@ -674,6 +659,18 @@ namespace Galaxy
                 if (GalaxyCompat.WorldfallActive()) return;
                 bool english = GalaxyCfg.English;
                 string name = e.ownerName ?? (english ? "A civilization" : "某文明");
+                if(e.type=="LandingReady" || e.type=="Beachhead" || e.type=="Revolt" ||
+                   e.type=="Independent" || e.type=="Autonomy" || e.type=="Succession"){
+                    var dest=GalaxyRuntime.GetPlanet(e.targetPlanetId);
+                    string label=dest==null?e.targetPlanetId:(english?dest.nameEn:dest.name);
+                    string alert=e.type=="LandingReady"?(english?" · Expedition waiting at ":" · 远征军等待登陆 "):
+                        e.type=="Beachhead"?(english?" · Beachhead established on ":" · 已建立登陆前哨 "):
+                        e.type=="Revolt"?(english?" · Rebellion on ":" · 发起独立战争 "):
+                        e.type=="Autonomy"?(english?" · Autonomy on ":" · 获得自治权 "):
+                        (english?" · Independence on ":" · 宣布独立 ");
+                    GalaxyMod.Tip(name+alert+label);
+                    return;
+                }
                 if(e.type=="ColonyReady" || e.type=="Settled"){
                     var dest=GalaxyRuntime.GetPlanet(e.targetPlanetId);
                     string label=dest==null?e.targetPlanetId:(english?dest.nameEn:dest.name);
@@ -958,6 +955,7 @@ namespace Galaxy
             if (mission == SpaceMission.Sounding) return true;
             for (int l = p.propulsionLevel; l >= 0; l--)
             {
+                if(target!=null && StarAtlas.Crossing(home.id,target.id) && l<3)continue;
                 if (mission == SpaceMission.Crewed && l < 2 &&
                     (l != 0 || !SpaceRules.LunarRoute(home, target))) continue;
                 if (mission == SpaceMission.Collector && l < 1) continue;
@@ -1025,6 +1023,10 @@ namespace Galaxy
             }
             string mission = p.pendingMission;
             if (string.IsNullOrEmpty(mission)) return;
+            if(mission!=SpacecraftKind.Fighter && FleetRules.Blockaded(Data,p)){
+                p.nextLaunchClock=now+6;
+                return;
+            }
             if(mission==SpacecraftKind.Fighter && (p.tier<3 || SpaceTech.Stage(p)<4 ||
                 World.world.kingdoms.get(p.kingdomId)?.hasEnemies()!=true))
             {
@@ -1262,6 +1264,8 @@ namespace Galaxy
                     if (now >= c.serviceUntil) { Data.craft.RemoveAt(i); MarkDirty(); }
                     continue;
                 }
+                if(c.frontierShip && c.phase!=SpacecraftPhase.Returning && c.phase!=SpacecraftPhase.Returned &&
+                   c.phase!=SpacecraftPhase.Derelict)continue;
                 if(c.kind==SpacecraftKind.Colony && c.launchSucceeded &&
                     (c.phase==SpacecraftPhase.InOrbit || (c.phase==SpacecraftPhase.Transfer && now>=c.arriveClock) ||
                      (c.phase==SpacecraftPhase.Returned && c.crewRestored))){
@@ -1775,6 +1779,9 @@ namespace Galaxy
                 error = "请选择有效国家";
                 return false;
             }
+            if(kind!=SpacecraftKind.Fighter && FleetRules.Blockaded(Data,p)){
+                error=FrontierText.Reason("blockade");return false;
+            }
             bool colony=kind==SpacecraftKind.Colony;
             if(colony && SpaceTech.Stage(p)<4){error="殖民船需要轨道时代";return false;}
             if (!SpacecraftKind.Weapon(kind) && SpaceTech.Stage(p) < 3)
@@ -1815,6 +1822,8 @@ namespace Galaxy
                     return false;
                 }
             }
+            if(StarAtlas.Crossing(loaded.id,target.id) && (p.propulsionLevel<3 || propulsionLevel<3))
+            { error=GalaxyCfg.English?"Interstellar travel requires fusion drive":"跨恒星系航行需要已解锁并选用聚变推进";return false; }
             if(colony && SpaceRules.HasColony(Data,p.key,target.id)){error="该国已有殖民船或殖民地";return false;}
             List<Actor> crewActors = null;
             List<CrewMember> crewMembers = null;
@@ -1932,6 +1941,7 @@ namespace Galaxy
                 error = "飞船不存在";
                 return false;
             }
+            if(c.frontierShip){error=GalaxyCfg.English?"Use Fleet Command for this ship":"请通过星际指挥管理这艘飞船";return false;}
             if(c.kind==SpacecraftKind.Colony){error="殖民船为单程任务，出发后无法改航";return false;}
             PlanetData home = SpaceRules.FindPlanet(GalaxyRuntime.Save == null ? null : GalaxyRuntime.Save.planets, c.homePlanetId);
             if (home == null) home = GalaxyRuntime.LoadedPlanet;
